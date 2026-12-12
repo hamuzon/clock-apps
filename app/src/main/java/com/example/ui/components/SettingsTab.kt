@@ -517,7 +517,7 @@ fun SettingsTab(
                         )
                         Column {
                             Text(
-                                text = "Clock (${BuildConfig.APPLICATION_ID})",
+                                text = "hamu-clock (${BuildConfig.APPLICATION_ID})",
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(

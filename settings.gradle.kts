@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Clock"
+rootProject.name = "hamu-clock"
 
 include(":app")

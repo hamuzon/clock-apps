@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Clock</string>
+    <string name="app_name">hamu-clock</string>
     <string name="nav_clock">時計</string>
     <string name="nav_world">世界</string>
     <string name="nav_timer">タイマー</string>
