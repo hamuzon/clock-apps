@@ -1,11 +1,14 @@
 package com.example.ui
 
 import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.alarm.ActiveAlarmRingController
 import com.example.alarm.AlarmNotificationHelper
+import com.example.alarm.AlarmReceiver
 import com.example.alarm.AlarmScheduler
 import com.example.alarm.AlertSoundPlayer
 import com.example.data.AlarmEntity
@@ -581,11 +584,24 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             "タイマー ${timer.id} 終了"
         }
+        val app = getApplication<Application>()
+        val notifId = 9000 + timer.id
+        val stopIntent = Intent(app, AlarmReceiver::class.java).apply {
+            action = AlarmNotificationHelper.ACTION_STOP_TIMER
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_ID, notifId)
+        }
+        val stopPendingIntent = PendingIntent.getBroadcast(
+            app,
+            notifId + 40_000,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         AlarmNotificationHelper.showNotification(
-            context = getApplication(),
-            notificationId = 9000 + timer.id,
+            context = app,
+            notificationId = notifId,
             title = title,
             body = if (isEnglish) "Your timer has completed." else "設定した時間が経過しました。",
+            stopActionIntent = stopPendingIntent,
         )
     }
 

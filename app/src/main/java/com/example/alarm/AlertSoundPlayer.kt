@@ -11,11 +11,26 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 data class AlarmSoundOption(
     val uriString: String,
     val title: String,
     val isDefault: Boolean = false,
+)
+
+data class RingingAlarmInfo(
+    val alarmId: Int,
+    val label: String,
+    val hour: Int,
+    val minute: Int,
+    val soundEnabled: Boolean,
+    val vibrateEnabled: Boolean,
+    val soundUri: String,
+    val isSnooze: Boolean = false,
+    val startedAtMillis: Long = System.currentTimeMillis(),
 )
 
 class AlertSoundPlayer(context: Context) {
@@ -164,26 +179,36 @@ object ActiveAlarmRingController {
     @Volatile
     private var activePlayer: AlertSoundPlayer? = null
 
+    private val _ringingAlarm = MutableStateFlow<RingingAlarmInfo?>(null)
+    val ringingAlarm: StateFlow<RingingAlarmInfo?> = _ringingAlarm.asStateFlow()
+
     @Synchronized
     fun start(
         context: Context,
         playSound: Boolean,
         vibrate: Boolean,
         soundUriString: String,
+        info: RingingAlarmInfo? = null,
     ) {
         activePlayer?.stopAlert()
-        val player = AlertSoundPlayer(context.applicationContext)
-        player.startAlert(
-            playSound = playSound,
-            vibrate = vibrate,
-            soundUriString = soundUriString,
-        )
-        activePlayer = player
+        if (playSound || vibrate) {
+            val player = AlertSoundPlayer(context.applicationContext)
+            player.startAlert(
+                playSound = playSound,
+                vibrate = vibrate,
+                soundUriString = soundUriString,
+            )
+            activePlayer = player
+        } else {
+            activePlayer = null
+        }
+        _ringingAlarm.value = info
     }
 
     @Synchronized
     fun stop() {
         activePlayer?.stopAlert()
         activePlayer = null
+        _ringingAlarm.value = null
     }
 }

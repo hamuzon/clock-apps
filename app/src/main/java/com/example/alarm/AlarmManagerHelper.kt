@@ -9,22 +9,35 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.AlarmEntity
+import com.example.data.ClockDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
 
 object AlarmNotificationHelper {
     const val CHANNEL_ID = "clock_alarms_channel"
     const val ACTION_STOP_ALARM = "com.example.alarm.ACTION_STOP_ALARM"
+    const val ACTION_SNOOZE_ALARM = "com.example.alarm.ACTION_SNOOZE_ALARM"
+    const val ACTION_STOP_TIMER = "com.example.alarm.ACTION_STOP_TIMER"
+
     const val EXTRA_ALARM_ID = "extra_alarm_id"
     const val EXTRA_ALARM_LABEL = "extra_alarm_label"
+    const val EXTRA_ALARM_HOUR = "extra_alarm_hour"
+    const val EXTRA_ALARM_MINUTE = "extra_alarm_minute"
     const val EXTRA_ALARM_SOUND_ENABLED = "extra_alarm_sound_enabled"
     const val EXTRA_ALARM_VIBRATE_ENABLED = "extra_alarm_vibrate_enabled"
     const val EXTRA_ALARM_SOUND_URI = "extra_alarm_sound_uri"
+    const val EXTRA_IS_SNOOZE = "extra_is_snooze"
+
+    const val SNOOZE_DURATION_MS = 5 * 60_000L
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -37,6 +50,8 @@ object AlarmNotificationHelper {
                 ).apply {
                     description = "アラームとタイマー完了の通知"
                     enableVibration(true)
+                    setBypassDnd(true)
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                 }
                 nm.createNotificationChannel(channel)
             }
@@ -49,6 +64,9 @@ object AlarmNotificationHelper {
         title: String,
         body: String,
         stopActionIntent: PendingIntent? = null,
+        snoozeActionIntent: PendingIntent? = null,
+        fullScreenPendingIntent: PendingIntent? = null,
+        ongoing: Boolean = false,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -61,7 +79,7 @@ object AlarmNotificationHelper {
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val contentPendingIntent = PendingIntent.getActivity(
+        val defaultContentIntent = PendingIntent.getActivity(
             context,
             notificationId,
             openIntent,
@@ -72,15 +90,28 @@ object AlarmNotificationHelper {
             .setSmallIcon(R.drawable.ic_stat_clock)
             .setContentTitle(title)
             .setContentText(body)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setAutoCancel(true)
-            .setContentIntent(contentPendingIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
+            .setContentIntent(fullScreenPendingIntent ?: defaultContentIntent)
 
+        if (fullScreenPendingIntent != null) {
+            builder.setFullScreenIntent(fullScreenPendingIntent, true)
+        }
+
+        val isEnglish = Locale.getDefault().language == "en"
         if (stopActionIntent != null) {
-            val stopLabel = if (Locale.getDefault().language == "en") "Stop" else "停止"
+            val stopLabel = if (isEnglish) "Stop" else "停止"
             builder.addAction(0, stopLabel, stopActionIntent)
-            builder.setDeleteIntent(stopActionIntent)
+            if (!ongoing) {
+                builder.setDeleteIntent(stopActionIntent)
+            }
+        }
+        if (snoozeActionIntent != null) {
+            val snoozeLabel = if (isEnglish) "Snooze" else "スヌーズ"
+            builder.addAction(0, snoozeLabel, snoozeActionIntent)
         }
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -93,48 +124,178 @@ object AlarmNotificationHelper {
     }
 }
 
+object AlarmControllerActions {
+    fun stopRingingAlarm(context: Context, alarmId: Int) {
+        val appContext = context.applicationContext
+        ActiveAlarmRingController.stop()
+        AlarmNotificationHelper.cancelNotification(appContext, alarmId)
+        AlarmScheduler.cancelSnooze(appContext, alarmId)
+
+        if (alarmId > 0) {
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    val dao = ClockDatabase.getInstance(appContext).alarmDao()
+                    val alarm = dao.getById(alarmId) ?: return@runCatching
+                    if (alarm.repeatDaysMask == 0) {
+                        if (alarm.enabled) {
+                            val disabled = alarm.copy(enabled = false)
+                            dao.upsert(disabled)
+                            AlarmScheduler.cancel(appContext, disabled)
+                        }
+                    } else if (alarm.enabled) {
+                        AlarmScheduler.schedule(appContext, alarm)
+                    }
+                }
+            }
+        }
+    }
+
+    fun snoozeRingingAlarm(context: Context, info: RingingAlarmInfo) {
+        val appContext = context.applicationContext
+        ActiveAlarmRingController.stop()
+        AlarmNotificationHelper.cancelNotification(appContext, info.alarmId)
+        AlarmScheduler.scheduleSnooze(
+            context = appContext,
+            alarmId = info.alarmId,
+            label = info.label,
+            soundEnabled = info.soundEnabled,
+            vibrateEnabled = info.vibrateEnabled,
+            soundUri = info.soundUri,
+        )
+    }
+
+    fun stopTimerAlert(context: Context, notificationId: Int) {
+        ActiveAlarmRingController.stop()
+        AlarmNotificationHelper.cancelNotification(context.applicationContext, notificationId)
+    }
+}
+
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val alarmId = intent.getIntExtra(AlarmNotificationHelper.EXTRA_ALARM_ID, 1001)
-        if (intent.action == AlarmNotificationHelper.ACTION_STOP_ALARM) {
-            ActiveAlarmRingController.stop()
-            AlarmNotificationHelper.cancelNotification(context, alarmId)
-            return
+        when (intent.action) {
+            AlarmNotificationHelper.ACTION_STOP_ALARM -> {
+                AlarmControllerActions.stopRingingAlarm(context, alarmId)
+                return
+            }
+            AlarmNotificationHelper.ACTION_SNOOZE_ALARM -> {
+                val active = ActiveAlarmRingController.ringingAlarm.value
+                val info = active ?: RingingAlarmInfo(
+                    alarmId = alarmId,
+                    label = intent.getStringExtra(AlarmNotificationHelper.EXTRA_ALARM_LABEL).orEmpty(),
+                    hour = intent.getIntExtra(AlarmNotificationHelper.EXTRA_ALARM_HOUR, 0),
+                    minute = intent.getIntExtra(AlarmNotificationHelper.EXTRA_ALARM_MINUTE, 0),
+                    soundEnabled = intent.getBooleanExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_ENABLED, true),
+                    vibrateEnabled = intent.getBooleanExtra(AlarmNotificationHelper.EXTRA_ALARM_VIBRATE_ENABLED, true),
+                    soundUri = intent.getStringExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_URI).orEmpty(),
+                    isSnooze = intent.getBooleanExtra(AlarmNotificationHelper.EXTRA_IS_SNOOZE, false),
+                )
+                AlarmControllerActions.snoozeRingingAlarm(context, info)
+                return
+            }
+            AlarmNotificationHelper.ACTION_STOP_TIMER -> {
+                AlarmControllerActions.stopTimerAlert(context, alarmId)
+                return
+            }
         }
 
-        val label = intent.getStringExtra(AlarmNotificationHelper.EXTRA_ALARM_LABEL)
-            ?.takeIf { it.isNotBlank() } ?: context.getString(R.string.app_name)
-        val soundEnabled = intent.getBooleanExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_ENABLED, true)
-        val vibrateEnabled = intent.getBooleanExtra(AlarmNotificationHelper.EXTRA_ALARM_VIBRATE_ENABLED, true)
-        val soundUri = intent.getStringExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_URI) ?: ""
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val wakeLock = runCatching {
+            @Suppress("DEPRECATION")
+            pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hamuclock:alarm_wake")?.apply {
+                acquire(4_000L)
+            }
+        }.getOrNull()
 
-        if (soundEnabled || vibrateEnabled) {
+        try {
+            val rawLabel = intent.getStringExtra(AlarmNotificationHelper.EXTRA_ALARM_LABEL).orEmpty()
+            val displayLabel = rawLabel.takeIf { it.isNotBlank() } ?: context.getString(R.string.app_name)
+            val hour = intent.getIntExtra(AlarmNotificationHelper.EXTRA_ALARM_HOUR, 0)
+            val minute = intent.getIntExtra(AlarmNotificationHelper.EXTRA_ALARM_MINUTE, 0)
+            val soundEnabled = intent.getBooleanExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_ENABLED, true)
+            val vibrateEnabled = intent.getBooleanExtra(AlarmNotificationHelper.EXTRA_ALARM_VIBRATE_ENABLED, true)
+            val soundUri = intent.getStringExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_URI) ?: ""
+            val isSnooze = intent.getBooleanExtra(AlarmNotificationHelper.EXTRA_IS_SNOOZE, false)
+
+            val info = RingingAlarmInfo(
+                alarmId = alarmId,
+                label = rawLabel,
+                hour = hour,
+                minute = minute,
+                soundEnabled = soundEnabled,
+                vibrateEnabled = vibrateEnabled,
+                soundUri = soundUri,
+                isSnooze = isSnooze,
+            )
+
             ActiveAlarmRingController.start(
                 context = context,
                 playSound = soundEnabled,
                 vibrate = vibrateEnabled,
                 soundUriString = soundUri,
+                info = info,
             )
-        }
 
-        val stopIntent = Intent(context, AlarmReceiver::class.java).apply {
-            action = AlarmNotificationHelper.ACTION_STOP_ALARM
-            putExtra(AlarmNotificationHelper.EXTRA_ALARM_ID, alarmId)
-        }
-        val stopPendingIntent = PendingIntent.getBroadcast(
-            context,
-            alarmId + 50_000,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+            val stopIntent = Intent(context, AlarmReceiver::class.java).apply {
+                action = AlarmNotificationHelper.ACTION_STOP_ALARM
+                putExtra(AlarmNotificationHelper.EXTRA_ALARM_ID, alarmId)
+            }
+            val stopPendingIntent = PendingIntent.getBroadcast(
+                context,
+                alarmId + 50_000,
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
-        AlarmNotificationHelper.showNotification(
-            context = context,
-            notificationId = alarmId,
-            title = label,
-            body = context.getString(R.string.app_name),
-            stopActionIntent = stopPendingIntent,
-        )
+            val snoozeIntent = Intent(context, AlarmReceiver::class.java).apply {
+                action = AlarmNotificationHelper.ACTION_SNOOZE_ALARM
+                putExtra(AlarmNotificationHelper.EXTRA_ALARM_ID, alarmId)
+                putExtra(AlarmNotificationHelper.EXTRA_ALARM_LABEL, rawLabel)
+                putExtra(AlarmNotificationHelper.EXTRA_ALARM_HOUR, hour)
+                putExtra(AlarmNotificationHelper.EXTRA_ALARM_MINUTE, minute)
+                putExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_ENABLED, soundEnabled)
+                putExtra(AlarmNotificationHelper.EXTRA_ALARM_VIBRATE_ENABLED, vibrateEnabled)
+                putExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_URI, soundUri)
+            }
+            val snoozePendingIntent = PendingIntent.getBroadcast(
+                context,
+                alarmId + 60_000,
+                snoozeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+            val fullScreenIntent = AlarmRingingActivity.buildIntent(context, info)
+            val fullScreenPendingIntent = PendingIntent.getActivity(
+                context,
+                alarmId + 70_000,
+                fullScreenIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+            val timeBadge = String.format(Locale.US, "%02d:%02d", hour, minute)
+            val bodyText = if (Locale.getDefault().language == "en") {
+                "Alarm ringing • $timeBadge"
+            } else {
+                "アラーム鳴動中 • $timeBadge"
+            }
+
+            AlarmNotificationHelper.showNotification(
+                context = context,
+                notificationId = alarmId,
+                title = displayLabel,
+                body = bodyText,
+                stopActionIntent = stopPendingIntent,
+                snoozeActionIntent = snoozePendingIntent,
+                fullScreenPendingIntent = fullScreenPendingIntent,
+                ongoing = true,
+            )
+        } finally {
+            runCatching {
+                if (wakeLock?.isHeld == true) {
+                    wakeLock.release()
+                }
+            }
+        }
     }
 }
 
@@ -183,34 +344,110 @@ object AlarmScheduler {
         val pendingIntent = buildPendingIntent(context, alarm)
         if (!alarm.enabled) {
             am.cancel(pendingIntent)
+            cancelSnooze(context, alarm.id)
             return
         }
         val triggerAt = computeNextTriggerMillis(alarm)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (am.canScheduleExactAlarms()) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-            } else {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-        } else {
-            am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        scheduleTrigger(context, am, triggerAt, pendingIntent, alarm.id)
+    }
+
+    fun scheduleSnooze(
+        context: Context,
+        alarmId: Int,
+        label: String,
+        soundEnabled: Boolean,
+        vibrateEnabled: Boolean,
+        soundUri: String,
+    ) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val triggerAt = System.currentTimeMillis() + AlarmNotificationHelper.SNOOZE_DURATION_MS
+        val cal = Calendar.getInstance().apply { timeInMillis = triggerAt }
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_ID, alarmId)
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_LABEL, label)
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_HOUR, cal.get(Calendar.HOUR_OF_DAY))
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_MINUTE, cal.get(Calendar.MINUTE))
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_ENABLED, soundEnabled)
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_VIBRATE_ENABLED, vibrateEnabled)
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_URI, soundUri)
+            putExtra(AlarmNotificationHelper.EXTRA_IS_SNOOZE, true)
+        }
+        val snoozePendingIntent = PendingIntent.getBroadcast(
+            context,
+            alarmId + 20_000,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        scheduleTrigger(context, am, triggerAt, snoozePendingIntent, alarmId + 20_000)
+    }
+
+    fun cancelSnooze(context: Context, alarmId: Int) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, AlarmReceiver::class.java)
+        val snoozePendingIntent = PendingIntent.getBroadcast(
+            context,
+            alarmId + 20_000,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (snoozePendingIntent != null) {
+            am.cancel(snoozePendingIntent)
         }
     }
 
     fun cancel(context: Context, alarm: AlarmEntity) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         am.cancel(buildPendingIntent(context, alarm))
+        cancelSnooze(context, alarm.id)
+    }
+
+    private fun scheduleTrigger(
+        context: Context,
+        am: AlarmManager,
+        triggerAt: Long,
+        pendingIntent: PendingIntent,
+        showRequestCode: Int,
+    ) {
+        val showIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val showPendingIntent = PendingIntent.getActivity(
+            context,
+            showRequestCode + 80_000,
+            showIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        if (canScheduleExactAlarms(context)) {
+            runCatching {
+                am.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAt, showPendingIntent),
+                    pendingIntent,
+                )
+            }.onFailure {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                } else {
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                }
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        } else {
+            am.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        }
     }
 
     private fun buildPendingIntent(context: Context, alarm: AlarmEntity): PendingIntent {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(AlarmNotificationHelper.EXTRA_ALARM_ID, alarm.id)
             putExtra(AlarmNotificationHelper.EXTRA_ALARM_LABEL, alarm.label)
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_HOUR, alarm.hour)
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_MINUTE, alarm.minute)
             putExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_ENABLED, alarm.soundEnabled)
             putExtra(AlarmNotificationHelper.EXTRA_ALARM_VIBRATE_ENABLED, alarm.vibrateEnabled)
             putExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_URI, alarm.soundUri)
+            putExtra(AlarmNotificationHelper.EXTRA_IS_SNOOZE, false)
         }
         return PendingIntent.getBroadcast(
             context,

@@ -77,10 +77,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.alarm.ActiveAlarmRingController
+import com.example.alarm.AlarmControllerActions
 import com.example.alarm.AlarmNotificationHelper
 import com.example.ui.AppStrings
 import com.example.ui.ClockViewModel
 import com.example.ui.LocalAppStrings
+import com.example.ui.components.AlarmRingingScreen
 import com.example.ui.components.AlarmTab
 import com.example.ui.components.GoogleSymbolIcon
 import com.example.ui.components.GoogleSymbols
@@ -143,6 +146,7 @@ fun ClockAppRoot(
     val alarms by viewModel.alarms.collectAsStateWithLifecycle()
     val previewingAlarmId by viewModel.previewingAlarmId.collectAsStateWithLifecycle()
     val previewingSoundUri by viewModel.previewingSoundUri.collectAsStateWithLifecycle()
+    val ringingAlarm by ActiveAlarmRingController.ringingAlarm.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -402,6 +406,20 @@ fun ClockAppRoot(
                         onNavigate = navigateToTab,
                     )
                 }
+            }
+
+            ringingAlarm?.let { activeAlarm ->
+                AlarmRingingScreen(
+                    alarm = activeAlarm,
+                    use24HourFormat = clockSettings.use24HourFormat,
+                    onStop = {
+                        AlarmControllerActions.stopRingingAlarm(context, activeAlarm.alarmId)
+                    },
+                    onSnooze = {
+                        AlarmControllerActions.snoozeRingingAlarm(context, activeAlarm)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }

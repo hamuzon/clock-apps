@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -92,6 +94,12 @@ fun SettingsTab(
     val s = LocalAppStrings.current
     val context = LocalContext.current
     val canExactAlarm = AlarmScheduler.canScheduleExactAlarms(context)
+    val canFullScreenAlarm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.canUseFullScreenIntent()
+    } else {
+        true
+    }
     var showClockZoneSheet by remember { mutableStateOf(false) }
     var showDefaultSoundSheet by remember { mutableStateOf(false) }
     var customDomainInput by remember(settings.customNtpDomain) {
@@ -570,6 +578,55 @@ fun SettingsTab(
                                 modifier = Modifier.testTag("settings_exact_alarm_button"),
                             ) {
                                 Text(if (canExactAlarm) s.settingsCheckButton else s.settingsAllowButton)
+                            }
+                        }
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp),
+                            ) {
+                                GoogleSymbolIcon(
+                                    symbol = GoogleSymbols.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = if (canFullScreenAlarm) FastestGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    size = 22.dp,
+                                )
+                                Column {
+                                    Text(
+                                        text = s.settingsFullScreenAlarmTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = if (canFullScreenAlarm) s.settingsFullScreenAlarmGranted else s.settingsFullScreenAlarmDenied,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                    runCatching { context.startActivity(intent) }
+                                },
+                                modifier = Modifier.testTag("settings_fullscreen_alarm_button"),
+                            ) {
+                                Text(if (canFullScreenAlarm) s.settingsCheckButton else s.settingsAllowButton)
                             }
                         }
                     }
