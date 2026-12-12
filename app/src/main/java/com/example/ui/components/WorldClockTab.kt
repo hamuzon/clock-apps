@@ -15,16 +15,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.NightsStay
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -45,10 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.WorldCityCatalog
 import com.example.data.WorldClockDisplayMode
+import com.example.ui.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import java.util.TimeZone
 
@@ -65,6 +59,7 @@ fun WorldClockTab(
     onRemoveCity: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val s = LocalAppStrings.current
     val localTz = TimeZone.getDefault()
     var showAddSheet by remember { mutableStateOf(false) }
 
@@ -90,7 +85,7 @@ fun WorldClockTab(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "世界時計",
+                        text = s.worldTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center,
@@ -110,7 +105,7 @@ fun WorldClockTab(
                                     shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
                                     modifier = Modifier.testTag("world_mode_${mode.id}"),
                                 ) {
-                                    Text(text = mode.labelJa, maxLines = 1)
+                                    Text(text = mode.label(s.isEnglish), maxLines = 1)
                                 }
                             }
                         }
@@ -130,19 +125,19 @@ fun WorldClockTab(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Public,
+                        GoogleSymbolIcon(
+                            symbol = GoogleSymbols.Public,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(52.dp),
+                            size = 52.dp,
                         )
                         Text(
-                            text = "世界時計が登録されていません",
+                            text = s.worldEmptyTitle,
                             style = MaterialTheme.typography.titleMedium,
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            text = "右下の「+」から都市を追加して各タイムゾーンの時刻を表示できます。",
+                            text = s.worldEmptySubtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -165,14 +160,16 @@ fun WorldClockTab(
                             showSeconds = true,
                             use24Hour = use24HourFormat,
                         )
-                        val dateText = WorldCityCatalog.formatShortDate(nowMillis, tz)
-                        val diffLabel = WorldCityCatalog.formatDiffFromLocal(tz, localTz, nowMillis)
+                        val dateText = WorldCityCatalog.formatShortDate(nowMillis, tz, isEnglish = s.isEnglish)
+                        val diffLabel = WorldCityCatalog.formatDiffFromLocal(tz, localTz, nowMillis, isEnglish = s.isEnglish)
                         val utcOffset = WorldCityCatalog.formatUtcOffset(tz, nowMillis)
+                        val abbr = WorldCityCatalog.formatZoneAbbreviation(tz, nowMillis)
+                        val dstLabel = if (WorldCityCatalog.isDaylightSavingActive(tz, nowMillis)) " • DST" else ""
 
                         val subtitleText = when (displayMode) {
-                            WorldClockDisplayMode.DATE -> "$dateText • $utcOffset"
-                            WorldClockDisplayMode.DATE_AND_DIFF -> "$dateText • $diffLabel • $utcOffset"
-                            WorldClockDisplayMode.TIME_ONLY -> utcOffset
+                            WorldClockDisplayMode.DATE -> "${info.displayCountry(s.isEnglish)} • $abbr • $utcOffset$dstLabel"
+                            WorldClockDisplayMode.DATE_AND_DIFF -> "$diffLabel • $abbr • $utcOffset$dstLabel"
+                            WorldClockDisplayMode.TIME_ONLY -> "$abbr • $utcOffset$dstLabel"
                         }
 
                         Surface(
@@ -200,24 +197,28 @@ fun WorldClockTab(
                                         modifier = Modifier.size(40.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = if (isDay) Icons.Default.WbSunny else Icons.Default.NightsStay,
+                                            GoogleSymbolIcon(
+                                                symbol = if (isDay) GoogleSymbols.WbSunny else GoogleSymbols.Bedtime,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(20.dp),
+                                                size = 20.dp,
                                             )
                                         }
                                     }
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                         Text(
-                                            text = info.nameJa,
+                                            text = info.displayName(s.isEnglish),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = subtitleText,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -246,11 +247,11 @@ fun WorldClockTab(
                                         onClick = { onRemoveCity(zoneId) },
                                         modifier = Modifier.testTag("remove_city_$zoneId"),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "削除",
+                                        GoogleSymbolIcon(
+                                            symbol = GoogleSymbols.Close,
+                                            contentDescription = s.worldDeleteDesc,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
+                                            size = 18.dp,
                                         )
                                     }
                                 }
@@ -270,7 +271,11 @@ fun WorldClockTab(
                     .padding(20.dp)
                     .testTag("add_world_city_fab"),
             ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "都市を追加")
+                GoogleSymbolIcon(
+                    symbol = GoogleSymbols.Add,
+                    contentDescription = s.worldAddCityDesc,
+                    size = 24.dp,
+                )
             }
         }
     }
@@ -279,15 +284,10 @@ fun WorldClockTab(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var searchQuery by remember { mutableStateOf("") }
         val filteredCities = remember(searchQuery, worldCityIds) {
-            val q = searchQuery.trim().lowercase()
-            WorldCityCatalog.cities.filter { city ->
-                city.zoneId !in worldCityIds && (
-                    q.isEmpty() ||
-                        city.nameJa.lowercase().contains(q) ||
-                        city.countryJa.lowercase().contains(q) ||
-                        city.zoneId.lowercase().contains(q)
-                    )
-            }
+            WorldCityCatalog.searchTimeZones(
+                query = searchQuery,
+                excludedZoneIds = worldCityIds.toSet(),
+            )
         }
 
         ModalBottomSheet(
@@ -305,7 +305,7 @@ fun WorldClockTab(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "都市を追加",
+                    text = s.worldAddSheetTitle,
                     style = MaterialTheme.typography.titleLarge,
                     textAlign = TextAlign.Center,
                 )
@@ -313,8 +313,14 @@ fun WorldClockTab(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("都市名・タイムゾーンを検索") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    placeholder = { Text(s.worldSearchPlaceholder) },
+                    leadingIcon = {
+                        GoogleSymbolIcon(
+                            symbol = GoogleSymbols.Search,
+                            contentDescription = null,
+                            size = 20.dp,
+                        )
+                    },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
@@ -322,53 +328,76 @@ fun WorldClockTab(
                         .testTag("search_city_input"),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                LazyColumn(
-                    modifier = Modifier.height(360.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(filteredCities, key = { it.zoneId }) { city ->
-                        val tz = TimeZone.getTimeZone(city.zoneId)
-                        val cityTime = WorldCityCatalog.formatTime(
-                            epochMillis = nowMillis,
-                            tz = tz,
-                            showSeconds = false,
-                            use24Hour = use24HourFormat,
+                if (filteredCities.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = s.worldNoResults,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Surface(
-                            onClick = {
-                                onAddCity(city.zoneId)
-                                showAddSheet = false
-                            },
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("pick_city_${city.zoneId}"),
-                        ) {
-                            Row(
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(filteredCities, key = { it.zoneId }) { city ->
+                            val tz = TimeZone.getTimeZone(city.zoneId)
+                            val cityTime = WorldCityCatalog.formatTime(
+                                epochMillis = nowMillis,
+                                tz = tz,
+                                showSeconds = false,
+                                use24Hour = use24HourFormat,
+                            )
+                            Surface(
+                                onClick = {
+                                    onAddCity(city.zoneId)
+                                    showAddSheet = false
+                                },
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .testTag("pick_city_${city.zoneId}"),
                             ) {
-                                Column {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 12.dp),
+                                    ) {
+                                        Text(
+                                            text = city.displayName(s.isEnglish),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${city.zoneId} • ${WorldCityCatalog.formatUtcOffset(tz, nowMillis)}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                     Text(
-                                        text = city.nameJa,
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    Text(
-                                        text = "${city.countryJa} • ${WorldCityCatalog.formatUtcOffset(tz, nowMillis)}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = cityTime,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
-                                Text(
-                                    text = cityTime,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
                             }
                         }
                     }

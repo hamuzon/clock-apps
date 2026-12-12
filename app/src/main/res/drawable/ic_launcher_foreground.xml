@@ -1,8 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/clock_app_icon_1797060300992"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="0.68"
+        android:scaleY="0.68">
+
+        <!-- Outer white clock dial -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M256,36 A220,220 0 1,0 256,476 A220,220 0 1,0 256,36 Z" />
+
+        <!-- Inner ring -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M256,51 A205,205 0 1,0 256,461 A205,205 0 1,0 256,51 Z"
+            android:strokeColor="#111111"
+            android:strokeWidth="5" />
+
+        <!-- Cardinal ticks (12, 3, 6, 9) -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M256,75 V110 M256,402 V437 M75,256 H110 M402,256 H437"
+            android:strokeColor="#111111"
+            android:strokeLineCap="round"
+            android:strokeWidth="12" />
+
+        <!-- Hour ticks (1, 2, 4, 5, 7, 8, 10, 11) -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M165.5,99.5 L183,130 M346.5,412.5 L329,382 M99.5,165.5 L130,183 M412.5,346.5 L382,329 M346.5,99.5 L329,130 M165.5,412.5 L183,382 M412.5,165.5 L382,183 M99.5,346.5 L130,329"
+            android:strokeColor="#111111"
+            android:strokeLineCap="round"
+            android:strokeWidth="8" />
+
+        <!-- Hour hand -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M256,256 L256,150"
+            android:strokeColor="#111111"
+            android:strokeLineCap="round"
+            android:strokeWidth="20" />
+
+        <!-- Minute hand -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M256,256 L340,310"
+            android:strokeColor="#111111"
+            android:strokeLineCap="round"
+            android:strokeWidth="13" />
+
+        <!-- Second hand -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M256,285 L256,113"
+            android:strokeColor="#888888"
+            android:strokeLineCap="round"
+            android:strokeWidth="5" />
+
+        <!-- Center cap outer -->
+        <path
+            android:fillColor="#111111"
+            android:pathData="M256,242 A14,14 0 1,0 256,270 A14,14 0 1,0 256,242 Z" />
+
+        <!-- Center cap inner -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M256,251 A5,5 0 1,0 256,261 A5,5 0 1,0 256,251 Z" />
+    </group>
+</vector>

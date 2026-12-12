@@ -20,6 +20,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,35 +33,25 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.HourglassBottom
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.outlined.Alarm
-import androidx.compose.material.icons.outlined.HourglassEmpty
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,11 +60,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,13 +78,18 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.alarm.AlarmNotificationHelper
+import com.example.ui.AppStrings
 import com.example.ui.ClockViewModel
+import com.example.ui.LocalAppStrings
 import com.example.ui.components.AlarmTab
+import com.example.ui.components.GoogleSymbolIcon
+import com.example.ui.components.GoogleSymbols
 import com.example.ui.components.OnlineClockTab
 import com.example.ui.components.SettingsTab
 import com.example.ui.components.StopwatchTab
 import com.example.ui.components.TimerTab
 import com.example.ui.components.WorldClockTab
+import com.example.ui.stringsForLanguage
 import com.example.ui.theme.ClockAppTheme
 import com.example.ui.theme.ClockBlack
 import com.example.ui.theme.ClockWhite
@@ -116,9 +115,9 @@ class MainActivity : ComponentActivity() {
 
 private data class ClockTabDestination(
     val route: String,
-    val labelResId: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
+    val labelSelector: (AppStrings) -> String,
+    val selectedSymbol: String,
+    val unselectedSymbol: String,
 )
 
 private object ClockRoutes {
@@ -139,10 +138,11 @@ fun ClockAppRoot(
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
     val worldCityIds by viewModel.worldCityIds.collectAsStateWithLifecycle()
     val worldDisplayMode by viewModel.worldDisplayMode.collectAsStateWithLifecycle()
-    val timerState by viewModel.timerState.collectAsStateWithLifecycle()
+    val multiTimerState by viewModel.multiTimerState.collectAsStateWithLifecycle()
     val stopwatchState by viewModel.stopwatchState.collectAsStateWithLifecycle()
     val alarms by viewModel.alarms.collectAsStateWithLifecycle()
     val previewingAlarmId by viewModel.previewingAlarmId.collectAsStateWithLifecycle()
+    val previewingSoundUri by viewModel.previewingSoundUri.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -169,12 +169,12 @@ fun ClockAppRoot(
 
     val destinations = remember {
         listOf(
-            ClockTabDestination(ClockRoutes.CLOCK, R.string.nav_clock, Icons.Filled.Schedule, Icons.Outlined.Schedule),
-            ClockTabDestination(ClockRoutes.WORLD, R.string.nav_world, Icons.Filled.Public, Icons.Outlined.Public),
-            ClockTabDestination(ClockRoutes.TIMER, R.string.nav_timer, Icons.Filled.HourglassBottom, Icons.Outlined.HourglassEmpty),
-            ClockTabDestination(ClockRoutes.STOPWATCH, R.string.nav_stopwatch, Icons.Filled.Timer, Icons.Outlined.Timer),
-            ClockTabDestination(ClockRoutes.ALARM, R.string.nav_alarm, Icons.Filled.Alarm, Icons.Outlined.Alarm),
-            ClockTabDestination(ClockRoutes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
+            ClockTabDestination(ClockRoutes.CLOCK, { it.navClock }, GoogleSymbols.Schedule, GoogleSymbols.Schedule),
+            ClockTabDestination(ClockRoutes.WORLD, { it.navWorld }, GoogleSymbols.Public, GoogleSymbols.Public),
+            ClockTabDestination(ClockRoutes.TIMER, { it.navTimer }, GoogleSymbols.HourglassBottom, GoogleSymbols.HourglassEmpty),
+            ClockTabDestination(ClockRoutes.STOPWATCH, { it.navStopwatch }, GoogleSymbols.Timer, GoogleSymbols.Timer),
+            ClockTabDestination(ClockRoutes.ALARM, { it.navAlarm }, GoogleSymbols.Alarm, GoogleSymbols.Alarm),
+            ClockTabDestination(ClockRoutes.SETTINGS, { it.navSettings }, GoogleSymbols.Settings, GoogleSymbols.Settings),
         )
     }
 
@@ -221,7 +221,9 @@ fun ClockAppRoot(
 
     val isClockTab = currentRoute == ClockRoutes.CLOCK
     val isClockImmersiveMode = isClockTab && clockSettings.autoHideClockBar
+    val appStrings = stringsForLanguage(clockSettings.appLanguage)
 
+    CompositionLocalProvider(LocalAppStrings provides appStrings) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
 
@@ -263,6 +265,10 @@ fun ClockAppRoot(
                             OnlineClockTab(
                                 getEpochMillis = viewModel::currentEpochMillis,
                                 settings = clockSettings,
+                                overlayVisible = clockOverlayVisible,
+                                onSelectClockTimeZone = { zoneId ->
+                                    viewModel.updateClockSettings { it.copy(clockTimeZoneId = zoneId) }
+                                },
                                 onTapScreen = {
                                     if (clockSettings.autoHideClockBar) {
                                         if (clockOverlayVisible) {
@@ -291,18 +297,26 @@ fun ClockAppRoot(
                         composable(ClockRoutes.TIMER) {
                             BackHandler { navigateToTab(ClockRoutes.CLOCK) }
                             TimerTab(
-                                state = timerState,
+                                state = multiTimerState,
                                 onSelectPreset = viewModel::setTimerPreset,
                                 onAppendDigits = viewModel::appendTimerDigits,
                                 onBackspace = viewModel::backspaceTimerDigit,
                                 onClearInput = viewModel::clearTimerInput,
-                                onStartOrResume = {
+                                onCreateAndStartTimer = {
                                     requestNotificationPermissionIfNeeded()
-                                    viewModel.startOrResumeTimer()
+                                    viewModel.createAndStartTimer()
                                 },
-                                onPause = viewModel::pauseTimer,
-                                onReset = viewModel::resetTimer,
+                                onOpenAddPad = viewModel::openAddTimerPad,
+                                onCloseAddPad = viewModel::closeAddTimerPad,
+                                onPauseTimer = viewModel::pauseTimer,
+                                onResumeTimer = { timerId ->
+                                    requestNotificationPermissionIfNeeded()
+                                    viewModel.resumeTimer(timerId)
+                                },
+                                onResetTimer = viewModel::resetTimer,
                                 onAddOneMinute = viewModel::addOneMinuteToTimer,
+                                onDeleteTimer = viewModel::deleteTimer,
+                                onUpdateTimerLabel = viewModel::updateTimerLabel,
                                 onStopAlert = viewModel::stopTimerAlert,
                             )
                         }
@@ -321,11 +335,16 @@ fun ClockAppRoot(
                                 alarms = alarms,
                                 nowMillis = nowMillis,
                                 previewingAlarmId = previewingAlarmId,
+                                previewingSoundUri = previewingSoundUri,
                                 use24HourFormat = clockSettings.use24HourFormat,
+                                defaultAlertSoundUri = clockSettings.defaultAlertSoundUri,
+                                defaultAlertSoundName = clockSettings.defaultAlertSoundName,
                                 onToggleAlarm = viewModel::toggleAlarmEnabled,
                                 onSaveAlarm = viewModel::saveAlarm,
                                 onDeleteAlarm = viewModel::deleteAlarm,
                                 onTogglePreview = viewModel::toggleAlarmPreview,
+                                onToggleSoundUriPreview = viewModel::toggleSoundUriPreview,
+                                onStopPreview = viewModel::stopAlarmPreview,
                                 onRequestNotificationPermission = requestNotificationPermissionIfNeeded,
                             )
                         }
@@ -335,6 +354,9 @@ fun ClockAppRoot(
                                 settings = clockSettings,
                                 worldDisplayMode = worldDisplayMode,
                                 syncStatus = syncStatus,
+                                previewingSoundUri = previewingSoundUri,
+                                onToggleSoundUriPreview = viewModel::toggleSoundUriPreview,
+                                onStopPreview = viewModel::stopAlarmPreview,
                                 onUpdateSettings = viewModel::updateClockSettings,
                                 onSelectWorldDisplayMode = viewModel::setWorldDisplayMode,
                                 onResyncNow = viewModel::resyncTimeNow,
@@ -381,6 +403,7 @@ fun ClockAppRoot(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -389,42 +412,74 @@ private fun ClockBottomNavBar(
     currentRoute: String,
     onNavigate: (String) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = OutlineSubtle, thickness = 0.5.dp)
-        NavigationBar(
-            containerColor = ClockBlack.copy(alpha = 0.94f),
-            windowInsets = WindowInsets.navigationBars,
-        ) {
-            destinations.forEach { dest ->
-                val selected = currentRoute == dest.route
-                val label = stringResource(dest.labelResId)
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { onNavigate(dest.route) },
-                    icon = {
-                        Icon(
-                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                            contentDescription = label,
-                        )
-                    },
-                    label = {
+    val strings = LocalAppStrings.current
+    Surface(
+        color = ClockBlack.copy(alpha = 0.96f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = OutlineSubtle, thickness = 0.5.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .height(74.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                destinations.forEach { dest ->
+                    val selected = currentRoute == dest.route
+                    val label = dest.labelSelector(strings)
+                    val tabWeight = when {
+                        dest.route == ClockRoutes.STOPWATCH -> 1.56f
+                        dest.route == ClockRoutes.SETTINGS && strings.isEnglish -> 1.15f
+                        dest.route == ClockRoutes.TIMER || dest.route == ClockRoutes.ALARM -> 0.96f
+                        else -> 0.84f
+                    }
+                    val interactionSource = remember { MutableInteractionSource() }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(tabWeight)
+                            .fillMaxHeight()
+                            .minimumInteractiveComponentSize()
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = ripple(bounded = false, color = ClockWhite),
+                                role = Role.Tab,
+                                onClick = { onNavigate(dest.route) },
+                            )
+                            .testTag("nav_tab_${dest.route}"),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (selected) Color(0xFF1F1F23) else Color.Transparent)
+                                .padding(horizontal = 14.dp, vertical = 4.dp),
+                        ) {
+                            GoogleSymbolIcon(
+                                symbol = if (selected) dest.selectedSymbol else dest.unselectedSymbol,
+                                contentDescription = label,
+                                tint = if (selected) ClockWhite else TextSecondary,
+                                size = 22.dp,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = label,
-                            fontSize = 11.sp,
+                            color = if (selected) ClockWhite else TextSecondary,
+                            fontSize = if (label.length >= 7) 9.sp else 10.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            letterSpacing = (-0.25).sp,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = ClockWhite,
-                        selectedTextColor = ClockWhite,
-                        indicatorColor = Color(0xFF1F1F23),
-                        unselectedIconColor = TextSecondary,
-                        unselectedTextColor = TextSecondary,
-                    ),
-                    modifier = Modifier.testTag("nav_tab_${dest.route}"),
-                )
+                    }
+                }
             }
         }
     }
@@ -436,11 +491,13 @@ private fun ClockSideNavRail(
     currentRoute: String,
     onNavigate: (String) -> Unit,
 ) {
+    val strings = LocalAppStrings.current
     Row(modifier = Modifier.fillMaxHeight()) {
         NavigationRail(
             containerColor = ClockBlack.copy(alpha = 0.94f),
             modifier = Modifier
                 .fillMaxHeight()
+                .widthIn(min = 88.dp)
                 .windowInsetsPadding(WindowInsets.navigationBars),
         ) {
             Spacer(modifier = Modifier.weight(1f))
@@ -450,20 +507,22 @@ private fun ClockSideNavRail(
             ) {
                 destinations.forEach { dest ->
                     val selected = currentRoute == dest.route
-                    val label = stringResource(dest.labelResId)
+                    val label = dest.labelSelector(strings)
                     NavigationRailItem(
                         selected = selected,
                         onClick = { onNavigate(dest.route) },
                         icon = {
-                            Icon(
-                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                            GoogleSymbolIcon(
+                                symbol = if (selected) dest.selectedSymbol else dest.unselectedSymbol,
                                 contentDescription = label,
+                                size = 22.dp,
                             )
                         },
                         label = {
                             Text(
                                 text = label,
-                                fontSize = 11.sp,
+                                fontSize = if (label.length >= 7) 9.sp else 10.sp,
+                                letterSpacing = (-0.2).sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,

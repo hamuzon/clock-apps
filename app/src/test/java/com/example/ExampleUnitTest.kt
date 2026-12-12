@@ -2,7 +2,9 @@ package com.example
 
 import com.example.alarm.AlarmScheduler
 import com.example.data.AlarmEntity
+import com.example.data.AppLanguage
 import com.example.data.ClockSettings
+import com.example.data.DEFAULT_WORLD_CITIES
 import com.example.data.TimeSyncClient
 import com.example.data.WorldCityCatalog
 import org.junit.Assert.assertEquals
@@ -60,6 +62,7 @@ class ExampleUnitTest {
     @Test
     fun clockSettingsDefaultValuesEnableAutoHideBar() {
         val defaults = ClockSettings()
+        assertEquals(AppLanguage.JA, defaults.appLanguage)
         assertTrue(defaults.autoHideClockBar)
         assertEquals(3, defaults.barAutoHideSeconds)
         assertTrue(defaults.keepScreenOn)
@@ -73,6 +76,26 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun allIanaTimeZonesAreSupportedAndSearchable() {
+        val allIds = TimeZone.getAvailableIDs().toSet()
+        val catalogIds = WorldCityCatalog.allTimeZones.map { it.zoneId }.toSet()
+        assertTrue(catalogIds.containsAll(allIds))
+        assertEquals(listOf("Asia/Tokyo", "UTC"), DEFAULT_WORLD_CITIES)
+
+        val tokyo = WorldCityCatalog.findByZoneId("Asia/Tokyo")
+        assertEquals("東京", tokyo.nameJa)
+        assertEquals("日本", tokyo.countryJa)
+
+        val syowa = WorldCityCatalog.findByZoneId("Antarctica/Syowa")
+        assertEquals("昭和基地", syowa.nameJa)
+        assertEquals("南極", syowa.countryJa)
+
+        assertTrue(WorldCityCatalog.searchTimeZones("JST").any { it.zoneId == "Asia/Tokyo" })
+        assertTrue(WorldCityCatalog.searchTimeZones("Chatham").any { it.zoneId == "Pacific/Chatham" })
+        assertTrue(WorldCityCatalog.searchTimeZones("UTC+05:45").any { it.zoneId == "Asia/Kathmandu" })
+    }
+
+    @Test
     fun oneTimeAlarmSchedulesIntoTheFuture() {
         val cal = Calendar.getInstance().apply {
             set(2026, Calendar.DECEMBER, 11, 10, 0, 0)
@@ -81,5 +104,52 @@ class ExampleUnitTest {
         val alarm = AlarmEntity(id = 1, hour = 9, minute = 30, enabled = true, repeatDaysMask = 0)
         val trigger = AlarmScheduler.computeNextTriggerMillis(alarm, cal.timeInMillis)
         assertTrue(trigger > cal.timeInMillis)
+    }
+
+    @Test
+    fun bilingualCatalogAndAlarmFormattingWorkInBothLanguages() {
+        val tokyo = WorldCityCatalog.findByZoneId("Asia/Tokyo")
+        assertEquals("東京", tokyo.displayName(isEnglish = false))
+        assertEquals("Tokyo", tokyo.displayName(isEnglish = true))
+
+        val tokyoTz = TimeZone.getTimeZone("Asia/Tokyo")
+        val utcTz = TimeZone.getTimeZone("UTC")
+        assertEquals("+9時間", WorldCityCatalog.formatDiffFromLocal(tokyoTz, utcTz, 1_700_000_000_000L, isEnglish = false))
+        assertEquals("+9h", WorldCityCatalog.formatDiffFromLocal(tokyoTz, utcTz, 1_700_000_000_000L, isEnglish = true))
+
+        val cal = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 11, 8, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val alarm = AlarmEntity(id = 2, hour = 9, minute = 30, enabled = true, repeatDaysMask = 0)
+        assertEquals(
+            "次のアラームまで 1時間30分",
+            AlarmScheduler.formatTimeUntilNextAlarm(listOf(alarm), cal.timeInMillis, isEnglish = false),
+        )
+        assertEquals(
+            "Next alarm in 1h 30m",
+            AlarmScheduler.formatTimeUntilNextAlarm(listOf(alarm), cal.timeInMillis, isEnglish = true),
+        )
+    }
+
+    @Test
+    fun alarmSoundFieldsAndMultiTimerProgressAreConsistent() {
+        val alarm = AlarmEntity(
+            id = 5,
+            hour = 6,
+            minute = 45,
+            soundUri = "content://media/internal/audio/media/42",
+            soundName = "Argon",
+        )
+        assertEquals("content://media/internal/audio/media/42", alarm.soundUri)
+        assertEquals("Argon", alarm.soundName)
+
+        val item = com.example.ui.TimerItemState(
+            id = 2,
+            label = "Pasta",
+            totalDurationMs = 120_000L,
+            remainingMs = 60_000L,
+        )
+        assertEquals(0.5f, item.progress, 0.001f)
     }
 }

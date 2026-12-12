@@ -4,10 +4,12 @@ import android.app.Application
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.alarm.ActiveAlarmRingController
 import com.example.alarm.AlarmNotificationHelper
 import com.example.alarm.AlarmScheduler
 import com.example.alarm.AlertSoundPlayer
 import com.example.data.AlarmEntity
+import com.example.data.AppLanguage
 import com.example.data.ClockDatabase
 import com.example.data.ClockSettings
 import com.example.data.DEFAULT_WORLD_CITIES
@@ -32,13 +34,25 @@ enum class TimerPhase {
     FINISHED,
 }
 
-data class TimerUiState(
-    val totalDurationMs: Long = 5 * 60_000L,
-    val remainingMs: Long = 5 * 60_000L,
-    val phase: TimerPhase = TimerPhase.IDLE,
+data class TimerItemState(
+    val id: Int,
+    val label: String = "",
+    val totalDurationMs: Long,
+    val remainingMs: Long,
+    val phase: TimerPhase = TimerPhase.RUNNING,
+    val expectedEndEpochMs: Long? = null,
+    val deadlineElapsedMs: Long = 0L,
+) {
+    val progress: Float
+        get() = if (totalDurationMs <= 0L) 0f else (remainingMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
+}
+
+data class MultiTimerUiState(
+    val timers: List<TimerItemState> = emptyList(),
+    val showAddPad: Boolean = true,
     /** Up to 6 digits representing HHMMSS entered on the numpad, e.g. "500" -> 00h 05m 00s */
     val rawDigits: String = "500",
-    val expectedEndEpochMs: Long? = null,
+    val pendingDurationMs: Long = 5 * 60_000L,
 ) {
     val paddedSixDigits: String
         get() = rawDigits.padStart(6, '0')
@@ -48,8 +62,6 @@ data class TimerUiState(
         get() = paddedSixDigits.substring(2, 4).toIntOrNull() ?: 0
     val inputSeconds: Int
         get() = paddedSixDigits.substring(4, 6).toIntOrNull() ?: 0
-    val progress: Float
-        get() = if (totalDurationMs <= 0L) 0f else (remainingMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
 }
 
 data class LapRecord(
@@ -70,6 +82,7 @@ data class TimeSyncStatus(
     val endpointUrl: String? = null,
     val offsetMs: Long = 0L,
     val lastSyncEpochMs: Long? = null,
+    val colo: String? = null,
 )
 
 class ClockViewModel(application: Application) : AndroidViewModel(application) {
@@ -117,8 +130,8 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     private val _syncStatus = MutableStateFlow(TimeSyncStatus())
     val syncStatus: StateFlow<TimeSyncStatus> = _syncStatus.asStateFlow()
 
-    private val _timerState = MutableStateFlow(TimerUiState())
-    val timerState: StateFlow<TimerUiState> = _timerState.asStateFlow()
+    private val _multiTimerState = MutableStateFlow(MultiTimerUiState())
+    val multiTimerState: StateFlow<MultiTimerUiState> = _multiTimerState.asStateFlow()
 
     private val _stopwatchState = MutableStateFlow(StopwatchUiState())
     val stopwatchState: StateFlow<StopwatchUiState> = _stopwatchState.asStateFlow()
@@ -126,8 +139,11 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     private val _previewingAlarmId = MutableStateFlow<Int?>(null)
     val previewingAlarmId: StateFlow<Int?> = _previewingAlarmId.asStateFlow()
 
+    private val _previewingSoundUri = MutableStateFlow<String?>(null)
+    val previewingSoundUri: StateFlow<String?> = _previewingSoundUri.asStateFlow()
+
     private var timerJob: Job? = null
-    private var timerDeadlineElapsedMs: Long = 0L
+    private var nextTimerId: Int = 1
 
     private var stopwatchJob: Job? = null
     private var stopwatchAccumulatedMs: Long = 0L
@@ -173,6 +189,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
                 endpointUrl = result.endpointUrl,
                 offsetMs = result.offsetMs,
                 lastSyncEpochMs = result.syncedAtEpochMs,
+                colo = result.colo,
             )
         } else {
             _syncStatus.update { it.copy(isSyncing = false) }
@@ -221,28 +238,34 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Timer ---
+    // --- Multi-Timer ---
+    fun openAddTimerPad() {
+        _multiTimerState.update { it.copy(showAddPad = true) }
+    }
+
+    fun closeAddTimerPad() {
+        _multiTimerState.update { state ->
+            if (state.timers.isNotEmpty()) state.copy(showAddPad = false) else state
+        }
+    }
+
     fun setTimerPreset(durationMs: Long) {
-        timerJob?.cancel()
-        soundPlayer.stopAlert()
         val totalSec = (durationMs / 1000L).toInt()
         val h = totalSec / 3600
         val m = (totalSec % 3600) / 60
         val s = totalSec % 60
         val six = String.format(java.util.Locale.US, "%02d%02d%02d", h, m, s)
         val trimmed = six.trimStart('0')
-        _timerState.value = TimerUiState(
-            totalDurationMs = durationMs,
-            remainingMs = durationMs,
-            phase = TimerPhase.IDLE,
-            rawDigits = trimmed,
-            expectedEndEpochMs = null,
-        )
+        _multiTimerState.update {
+            it.copy(
+                rawDigits = trimmed,
+                pendingDurationMs = durationMs,
+            )
+        }
     }
 
     fun appendTimerDigits(digitsToAppend: String) {
-        if (_timerState.value.phase != TimerPhase.IDLE) return
-        var current = _timerState.value.rawDigits
+        var current = _multiTimerState.value.rawDigits
         for (ch in digitsToAppend) {
             if (ch !in '0'..'9') continue
             if (current.isEmpty() && ch == '0') continue
@@ -254,15 +277,13 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun backspaceTimerDigit() {
-        if (_timerState.value.phase != TimerPhase.IDLE) return
-        val current = _timerState.value.rawDigits
+        val current = _multiTimerState.value.rawDigits
         if (current.isNotEmpty()) {
             applyRawDigits(current.dropLast(1))
         }
     }
 
     fun clearTimerInput() {
-        if (_timerState.value.phase != TimerPhase.IDLE) return
         applyRawDigits("")
     }
 
@@ -272,129 +293,253 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         val m = padded.substring(2, 4).toIntOrNull() ?: 0
         val s = padded.substring(4, 6).toIntOrNull() ?: 0
         val totalMs = ((h * 3600L) + (m * 60L) + s) * 1000L
-        _timerState.value = TimerUiState(
-            totalDurationMs = totalMs,
-            remainingMs = totalMs,
-            phase = TimerPhase.IDLE,
-            rawDigits = raw,
-            expectedEndEpochMs = null,
-        )
-    }
-
-    fun startOrResumeTimer() {
-        val current = _timerState.value
-        if (current.remainingMs <= 0L) return
-        soundPlayer.stopAlert()
-        val nowElapsed = SystemClock.elapsedRealtime()
-        timerDeadlineElapsedMs = nowElapsed + current.remainingMs
-        val expectedEndEpoch = currentEpochMillis() + current.remainingMs
-        _timerState.update {
+        _multiTimerState.update {
             it.copy(
-                phase = TimerPhase.RUNNING,
-                expectedEndEpochMs = expectedEndEpoch,
+                rawDigits = raw,
+                pendingDurationMs = totalMs,
             )
         }
-        timerJob?.cancel()
-        timerJob = viewModelScope.launch {
-            while (isActive) {
-                val rem = timerDeadlineElapsedMs - SystemClock.elapsedRealtime()
-                if (rem <= 0L) {
-                    _timerState.update {
-                        it.copy(
-                            remainingMs = 0L,
-                            phase = TimerPhase.FINISHED,
+    }
+
+    fun createAndStartTimer() {
+        val durationMs = _multiTimerState.value.pendingDurationMs
+        if (durationMs <= 0L) return
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val newId = nextTimerId++
+        val newTimer = TimerItemState(
+            id = newId,
+            label = "",
+            totalDurationMs = durationMs,
+            remainingMs = durationMs,
+            phase = TimerPhase.RUNNING,
+            expectedEndEpochMs = currentEpochMillis() + durationMs,
+            deadlineElapsedMs = nowElapsed + durationMs,
+        )
+        _multiTimerState.update { state ->
+            state.copy(
+                timers = state.timers + newTimer,
+                showAddPad = false,
+            )
+        }
+        ensureMultiTimerTickerRunning()
+    }
+
+    fun pauseTimer(timerId: Int) {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        _multiTimerState.update { state ->
+            state.copy(
+                timers = state.timers.map { item ->
+                    if (item.id == timerId && item.phase == TimerPhase.RUNNING) {
+                        val rem = (item.deadlineElapsedMs - nowElapsed).coerceAtLeast(0L)
+                        item.copy(
+                            remainingMs = rem,
+                            phase = TimerPhase.PAUSED,
                             expectedEndEpochMs = null,
                         )
+                    } else {
+                        item
                     }
-                    onTimerFinished()
-                    break
-                } else {
-                    _timerState.update { it.copy(remainingMs = rem) }
+                },
+            )
+        }
+        stopTickerIfNoRunningTimers()
+    }
+
+    fun resumeTimer(timerId: Int) {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowEpoch = currentEpochMillis()
+        _multiTimerState.update { state ->
+            state.copy(
+                timers = state.timers.map { item ->
+                    if (item.id == timerId && item.phase == TimerPhase.PAUSED && item.remainingMs > 0L) {
+                        item.copy(
+                            phase = TimerPhase.RUNNING,
+                            deadlineElapsedMs = nowElapsed + item.remainingMs,
+                            expectedEndEpochMs = nowEpoch + item.remainingMs,
+                        )
+                    } else {
+                        item
+                    }
+                },
+            )
+        }
+        ensureMultiTimerTickerRunning()
+    }
+
+    fun addOneMinuteToTimer(timerId: Int) {
+        val extraMs = 60_000L
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowEpoch = currentEpochMillis()
+        var stoppedAlertForFinished = false
+
+        _multiTimerState.update { state ->
+            state.copy(
+                timers = state.timers.map { item ->
+                    if (item.id != timerId) return@map item
+                    when (item.phase) {
+                        TimerPhase.RUNNING -> {
+                            val newDeadline = item.deadlineElapsedMs + extraMs
+                            val newRem = (newDeadline - nowElapsed).coerceAtLeast(0L)
+                            item.copy(
+                                totalDurationMs = item.totalDurationMs + extraMs,
+                                remainingMs = newRem,
+                                deadlineElapsedMs = newDeadline,
+                                expectedEndEpochMs = nowEpoch + newRem,
+                            )
+                        }
+                        TimerPhase.FINISHED -> {
+                            stoppedAlertForFinished = true
+                            item.copy(
+                                totalDurationMs = item.totalDurationMs + extraMs,
+                                remainingMs = extraMs,
+                                phase = TimerPhase.RUNNING,
+                                deadlineElapsedMs = nowElapsed + extraMs,
+                                expectedEndEpochMs = nowEpoch + extraMs,
+                            )
+                        }
+                        else -> {
+                            val newRem = item.remainingMs + extraMs
+                            item.copy(
+                                totalDurationMs = item.totalDurationMs + extraMs,
+                                remainingMs = newRem,
+                            )
+                        }
+                    }
+                },
+            )
+        }
+        if (stoppedAlertForFinished) {
+            soundPlayer.stopAlert()
+            AlarmNotificationHelper.cancelNotification(getApplication(), 9000 + timerId)
+        }
+        ensureMultiTimerTickerRunning()
+    }
+
+    fun resetTimer(timerId: Int) {
+        var wasFinished = false
+        _multiTimerState.update { state ->
+            state.copy(
+                timers = state.timers.map { item ->
+                    if (item.id == timerId) {
+                        if (item.phase == TimerPhase.FINISHED) wasFinished = true
+                        item.copy(
+                            remainingMs = item.totalDurationMs,
+                            phase = TimerPhase.PAUSED,
+                            expectedEndEpochMs = null,
+                        )
+                    } else {
+                        item
+                    }
+                },
+            )
+        }
+        if (wasFinished) {
+            soundPlayer.stopAlert()
+            AlarmNotificationHelper.cancelNotification(getApplication(), 9000 + timerId)
+        }
+        stopTickerIfNoRunningTimers()
+    }
+
+    fun stopTimerAlert(timerId: Int) {
+        soundPlayer.stopAlert()
+        AlarmNotificationHelper.cancelNotification(getApplication(), 9000 + timerId)
+        resetTimer(timerId)
+    }
+
+    fun deleteTimer(timerId: Int) {
+        val wasFinished = _multiTimerState.value.timers.any { it.id == timerId && it.phase == TimerPhase.FINISHED }
+        if (wasFinished) {
+            soundPlayer.stopAlert()
+            AlarmNotificationHelper.cancelNotification(getApplication(), 9000 + timerId)
+        }
+        _multiTimerState.update { state ->
+            val remaining = state.timers.filterNot { it.id == timerId }
+            state.copy(
+                timers = remaining,
+                showAddPad = if (remaining.isEmpty()) true else state.showAddPad,
+            )
+        }
+        stopTickerIfNoRunningTimers()
+    }
+
+    fun updateTimerLabel(timerId: Int, label: String) {
+        _multiTimerState.update { state ->
+            state.copy(
+                timers = state.timers.map { item ->
+                    if (item.id == timerId) item.copy(label = label.trim()) else item
+                },
+            )
+        }
+    }
+
+    private fun ensureMultiTimerTickerRunning() {
+        if (timerJob?.isActive == true) return
+        timerJob = viewModelScope.launch {
+            while (isActive) {
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val newlyFinished = mutableListOf<TimerItemState>()
+                var hasRunning = false
+
+                _multiTimerState.update { state ->
+                    val updated = state.timers.map { item ->
+                        if (item.phase == TimerPhase.RUNNING) {
+                            val rem = item.deadlineElapsedMs - nowElapsed
+                            if (rem <= 0L) {
+                                val done = item.copy(
+                                    remainingMs = 0L,
+                                    phase = TimerPhase.FINISHED,
+                                    expectedEndEpochMs = null,
+                                )
+                                newlyFinished.add(done)
+                                done
+                            } else {
+                                hasRunning = true
+                                item.copy(remainingMs = rem)
+                            }
+                        } else {
+                            item
+                        }
+                    }
+                    state.copy(timers = updated)
                 }
+
+                newlyFinished.forEach { finished ->
+                    onTimerFinished(finished)
+                }
+
+                if (!hasRunning) break
                 delay(50L)
             }
         }
     }
 
-    fun pauseTimer() {
-        if (_timerState.value.phase != TimerPhase.RUNNING) return
-        timerJob?.cancel()
-        val rem = (timerDeadlineElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-        _timerState.update {
-            it.copy(
-                remainingMs = rem,
-                phase = TimerPhase.PAUSED,
-                expectedEndEpochMs = null,
-            )
+    private fun stopTickerIfNoRunningTimers() {
+        if (_multiTimerState.value.timers.none { it.phase == TimerPhase.RUNNING }) {
+            timerJob?.cancel()
+            timerJob = null
         }
     }
 
-    fun addOneMinuteToTimer() {
-        val current = _timerState.value
-        val extraMs = 60_000L
-        if (current.phase == TimerPhase.RUNNING) {
-            timerDeadlineElapsedMs += extraMs
-            val newRem = (timerDeadlineElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            _timerState.update {
-                it.copy(
-                    totalDurationMs = it.totalDurationMs + extraMs,
-                    remainingMs = newRem,
-                    expectedEndEpochMs = currentEpochMillis() + newRem,
-                )
-            }
-        } else {
-            val newRem = current.remainingMs + extraMs
-            val newTotal = if (current.phase == TimerPhase.IDLE) newRem else current.totalDurationMs + extraMs
-            val totalSec = (newRem / 1000L).toInt()
-            val h = (totalSec / 3600).coerceAtMost(99)
-            val m = (totalSec % 3600) / 60
-            val s = totalSec % 60
-            val trimmed = String.format(java.util.Locale.US, "%02d%02d%02d", h, m, s).trimStart('0')
-            _timerState.update {
-                it.copy(
-                    totalDurationMs = newTotal,
-                    remainingMs = newRem,
-                    phase = if (it.phase == TimerPhase.FINISHED) TimerPhase.PAUSED else it.phase,
-                    rawDigits = trimmed,
-                )
-            }
-            if (current.phase == TimerPhase.FINISHED) {
-                soundPlayer.stopAlert()
-            }
-        }
-    }
-
-    fun resetTimer() {
-        timerJob?.cancel()
-        soundPlayer.stopAlert()
-        _timerState.update { state ->
-            val restoreMs = ((state.inputHours * 3600L) + (state.inputMinutes * 60L) + state.inputSeconds) * 1000L
-            val targetMs = if (restoreMs > 0L) restoreMs else state.totalDurationMs
-            state.copy(
-                totalDurationMs = targetMs,
-                remainingMs = targetMs,
-                phase = TimerPhase.IDLE,
-                expectedEndEpochMs = null,
-            )
-        }
-    }
-
-    fun stopTimerAlert() {
-        soundPlayer.stopAlert()
-        resetTimer()
-    }
-
-    private fun onTimerFinished() {
+    private fun onTimerFinished(timer: TimerItemState) {
         val currentSettings = clockSettings.value
+        val isEnglish = currentSettings.appLanguage == AppLanguage.EN
         soundPlayer.startAlert(
             playSound = currentSettings.timerSoundEnabled,
             vibrate = currentSettings.timerVibrateEnabled,
+            soundUriString = currentSettings.defaultAlertSoundUri,
         )
+        val title = if (timer.label.isNotBlank()) {
+            timer.label
+        } else if (isEnglish) {
+            "Timer #${timer.id} finished"
+        } else {
+            "タイマー ${timer.id} 終了"
+        }
         AlarmNotificationHelper.showNotification(
             context = getApplication(),
-            notificationId = 9001,
-            title = "タイマー終了",
-            body = "設定した時間が経過しました。",
+            notificationId = 9000 + timer.id,
+            title = title,
+            body = if (isEnglish) "Your timer has completed." else "設定した時間が経過しました。",
         )
     }
 
@@ -484,17 +629,40 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleAlarmPreview(alarm: AlarmEntity) {
+        ActiveAlarmRingController.stop()
         if (_previewingAlarmId.value == alarm.id) {
             stopAlarmPreview()
         } else {
+            _previewingSoundUri.value = null
             _previewingAlarmId.value = alarm.id
-            soundPlayer.startAlert(playSound = alarm.soundEnabled, vibrate = alarm.vibrateEnabled)
+            soundPlayer.startAlert(
+                playSound = alarm.soundEnabled,
+                vibrate = alarm.vibrateEnabled,
+                soundUriString = alarm.soundUri,
+            )
+        }
+    }
+
+    fun toggleSoundUriPreview(uriString: String) {
+        ActiveAlarmRingController.stop()
+        if (_previewingSoundUri.value == uriString) {
+            stopAlarmPreview()
+        } else {
+            _previewingAlarmId.value = null
+            _previewingSoundUri.value = uriString
+            soundPlayer.startAlert(
+                playSound = true,
+                vibrate = false,
+                soundUriString = uriString,
+            )
         }
     }
 
     fun stopAlarmPreview() {
         _previewingAlarmId.value = null
+        _previewingSoundUri.value = null
         soundPlayer.stopAlert()
+        ActiveAlarmRingController.stop()
     }
 
     override fun onCleared() {

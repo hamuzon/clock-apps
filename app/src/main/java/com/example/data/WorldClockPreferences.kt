@@ -11,10 +11,26 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-enum class WorldClockDisplayMode(val id: String, val labelJa: String) {
-    DATE("date", "日付表示"),
-    DATE_AND_DIFF("date_diff", "日付＋時差"),
-    TIME_ONLY("time_only", "時刻のみ");
+enum class AppLanguage(val id: String, val displayLabel: String) {
+    JA("ja", "日本語"),
+    EN("en", "English");
+
+    companion object {
+        fun fromId(id: String?): AppLanguage =
+            entries.find { it.id == id } ?: JA
+    }
+}
+
+enum class WorldClockDisplayMode(
+    val id: String,
+    val labelJa: String,
+    val labelEn: String,
+) {
+    DATE("date", "日付表示", "Date"),
+    DATE_AND_DIFF("date_diff", "日付＋時差", "Date & Diff"),
+    TIME_ONLY("time_only", "時刻のみ", "Time Only");
+
+    fun label(isEnglish: Boolean): String = if (isEnglish) labelEn else labelJa
 
     companion object {
         fun fromId(id: String?): WorldClockDisplayMode =
@@ -23,6 +39,7 @@ enum class WorldClockDisplayMode(val id: String, val labelJa: String) {
 }
 
 data class ClockSettings(
+    val appLanguage: AppLanguage = AppLanguage.JA,
     val autoHideClockBar: Boolean = true,
     val barAutoHideSeconds: Int = 3,
     val keepScreenOn: Boolean = true,
@@ -33,13 +50,14 @@ data class ClockSettings(
     val hideWorldClockModeBar: Boolean = true,
     val timerSoundEnabled: Boolean = true,
     val timerVibrateEnabled: Boolean = true,
+    val clockTimeZoneId: String = "",
+    val defaultAlertSoundUri: String = "",
+    val defaultAlertSoundName: String = "",
 )
 
 val DEFAULT_WORLD_CITIES = listOf(
     "Asia/Tokyo",
     "UTC",
-    "Europe/London",
-    "America/New_York",
 )
 
 private val Context.worldClockStore: DataStore<Preferences> by preferencesDataStore(name = "world_clock_prefs")
@@ -47,6 +65,7 @@ private val Context.worldClockStore: DataStore<Preferences> by preferencesDataSt
 class WorldClockPreferencesRepository(private val context: Context) {
     private val keyWorldCities = stringPreferencesKey("world_cities")
     private val keyWorldDisplayMode = stringPreferencesKey("world_display_mode")
+    private val keyAppLanguage = stringPreferencesKey("app_language")
     private val keyAutoHideClockBar = booleanPreferencesKey("auto_hide_clock_bar")
     private val keyBarAutoHideSeconds = intPreferencesKey("bar_auto_hide_seconds")
     private val keyKeepScreenOn = booleanPreferencesKey("keep_screen_on")
@@ -57,6 +76,9 @@ class WorldClockPreferencesRepository(private val context: Context) {
     private val keyHideWorldClockModeBar = booleanPreferencesKey("hide_world_clock_mode_bar")
     private val keyTimerSoundEnabled = booleanPreferencesKey("timer_sound_enabled")
     private val keyTimerVibrateEnabled = booleanPreferencesKey("timer_vibrate_enabled")
+    private val keyClockTimeZoneId = stringPreferencesKey("clock_time_zone_id")
+    private val keyDefaultAlertSoundUri = stringPreferencesKey("default_alert_sound_uri")
+    private val keyDefaultAlertSoundName = stringPreferencesKey("default_alert_sound_name")
 
     val worldCityIdsFlow: Flow<List<String>> = context.worldClockStore.data.map { prefs ->
         val raw = prefs[keyWorldCities]
@@ -92,6 +114,7 @@ class WorldClockPreferencesRepository(private val context: Context) {
     suspend fun updateClockSettings(transform: (ClockSettings) -> ClockSettings) {
         context.worldClockStore.edit { prefs ->
             val updated = transform(readClockSettings(prefs))
+            prefs[keyAppLanguage] = updated.appLanguage.id
             prefs[keyAutoHideClockBar] = updated.autoHideClockBar
             prefs[keyBarAutoHideSeconds] = updated.barAutoHideSeconds.coerceIn(2, 15)
             prefs[keyKeepScreenOn] = updated.keepScreenOn
@@ -102,10 +125,14 @@ class WorldClockPreferencesRepository(private val context: Context) {
             prefs[keyHideWorldClockModeBar] = updated.hideWorldClockModeBar
             prefs[keyTimerSoundEnabled] = updated.timerSoundEnabled
             prefs[keyTimerVibrateEnabled] = updated.timerVibrateEnabled
+            prefs[keyClockTimeZoneId] = updated.clockTimeZoneId
+            prefs[keyDefaultAlertSoundUri] = updated.defaultAlertSoundUri
+            prefs[keyDefaultAlertSoundName] = updated.defaultAlertSoundName
         }
     }
 
     private fun readClockSettings(prefs: Preferences): ClockSettings = ClockSettings(
+        appLanguage = AppLanguage.fromId(prefs[keyAppLanguage]),
         autoHideClockBar = prefs[keyAutoHideClockBar] ?: true,
         barAutoHideSeconds = (prefs[keyBarAutoHideSeconds] ?: 3).coerceIn(2, 15),
         keepScreenOn = prefs[keyKeepScreenOn] ?: true,
@@ -116,5 +143,8 @@ class WorldClockPreferencesRepository(private val context: Context) {
         hideWorldClockModeBar = prefs[keyHideWorldClockModeBar] ?: true,
         timerSoundEnabled = prefs[keyTimerSoundEnabled] ?: true,
         timerVibrateEnabled = prefs[keyTimerVibrateEnabled] ?: true,
+        clockTimeZoneId = prefs[keyClockTimeZoneId] ?: "",
+        defaultAlertSoundUri = prefs[keyDefaultAlertSoundUri] ?: "",
+        defaultAlertSoundName = prefs[keyDefaultAlertSoundName] ?: "",
     )
 }

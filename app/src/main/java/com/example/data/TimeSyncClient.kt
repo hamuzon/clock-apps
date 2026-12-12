@@ -28,6 +28,7 @@ data class SyncResult(
     val endpointUrl: String? = null,
     val offsetMs: Long = 0L,
     val syncedAtEpochMs: Long = 0L,
+    val colo: String? = null,
 )
 
 object TimeSyncClient {
@@ -102,6 +103,7 @@ object TimeSyncClient {
                     }
                 } ?: continue
 
+                val colo = json.optString("colo").takeIf { it.isNotBlank() && it != "UNKNOWN" }
                 return@withContext SyncResult(
                     success = true,
                     anchorServerEpochMs = estimatedServerTimeMs,
@@ -109,6 +111,7 @@ object TimeSyncClient {
                     endpointUrl = endpoint.url,
                     offsetMs = estimatedServerTimeMs - t4EpochMs,
                     syncedAtEpochMs = estimatedServerTimeMs,
+                    colo = colo,
                 )
             } catch (_: Exception) {
                 // Try next API endpoint

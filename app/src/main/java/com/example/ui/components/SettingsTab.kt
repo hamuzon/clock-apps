@@ -16,30 +16,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.BrightnessHigh
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.ScreenLockPortrait
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -47,20 +36,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.alarm.AlarmScheduler
+import com.example.data.AppLanguage
 import com.example.data.ClockSettings
 import com.example.data.WorldCityCatalog
 import com.example.data.WorldClockDisplayMode
+import com.example.ui.LocalAppStrings
 import com.example.ui.TimeSyncStatus
 import com.example.ui.theme.FastestGreen
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -68,19 +64,26 @@ import com.example.ui.theme.OutlineSubtle
 import java.util.Locale
 import java.util.TimeZone
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsTab(
     settings: ClockSettings,
     worldDisplayMode: WorldClockDisplayMode,
     syncStatus: TimeSyncStatus,
+    previewingSoundUri: String?,
+    onToggleSoundUriPreview: (String) -> Unit,
+    onStopPreview: () -> Unit,
     onUpdateSettings: ((ClockSettings) -> ClockSettings) -> Unit,
     onSelectWorldDisplayMode: (WorldClockDisplayMode) -> Unit,
     onResyncNow: () -> Unit,
     onResetSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val canExactAlarm = AlarmScheduler.canScheduleExactAlarms(context)
+    var showClockZoneSheet by remember { mutableStateOf(false) }
+    var showDefaultSoundSheet by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -95,14 +98,14 @@ fun SettingsTab(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "設定",
+                text = s.settingsTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                text = "表示・世界時計・タイマー・同期設定をまとめて管理",
+                text = s.settingsSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -113,7 +116,66 @@ fun SettingsTab(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            SettingsSectionTitle("時計画面とバー表示")
+            SettingsSectionTitle(s.settingsSectionLanguage)
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    ) {
+                        GoogleSymbolIcon(
+                            symbol = GoogleSymbols.Language,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            size = 22.dp,
+                        )
+                        Column {
+                            Text(
+                                text = s.settingsLanguageTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = s.settingsLanguageSubtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    val languages = AppLanguage.entries
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        languages.forEachIndexed { index, lang ->
+                            SegmentedButton(
+                                selected = settings.appLanguage == lang,
+                                onClick = {
+                                    onUpdateSettings { it.copy(appLanguage = lang) }
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = languages.size,
+                                ),
+                                modifier = Modifier.testTag("settings_language_${lang.id}"),
+                            ) {
+                                Text(text = lang.displayLabel, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            SettingsSectionTitle(s.settingsSectionClockBar)
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface,
@@ -121,9 +183,9 @@ fun SettingsTab(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsSwitchRow(
-                        icon = Icons.Default.VisibilityOff,
-                        title = "下のバーを自動で隠す",
-                        subtitle = "初期表示ではバーを隠し、タップで数秒間表示します",
+                        symbol = GoogleSymbols.VisibilityOff,
+                        title = s.settingsAutoHideTitle,
+                        subtitle = s.settingsAutoHideSubtitle,
                         checked = settings.autoHideClockBar,
                         onCheckedChange = { enabled ->
                             onUpdateSettings { it.copy(autoHideClockBar = enabled) }
@@ -138,7 +200,7 @@ fun SettingsTab(
                                 .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                         ) {
                             Text(
-                                text = "タップ時のバー表示時間",
+                                text = s.settingsBarDelayTitle,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 8.dp),
@@ -157,7 +219,7 @@ fun SettingsTab(
                                         ),
                                         modifier = Modifier.testTag("settings_bar_delay_$sec"),
                                     ) {
-                                        Text("${sec}秒")
+                                        Text(s.settingsSecondsSuffix(sec))
                                     }
                                 }
                             }
@@ -167,9 +229,9 @@ fun SettingsTab(
                     HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
 
                     SettingsSwitchRow(
-                        icon = Icons.Default.BrightnessHigh,
-                        title = "常時点灯（スリープ防止）",
-                        subtitle = "時計画面を表示している間は画面を消灯しません",
+                        symbol = GoogleSymbols.BrightnessHigh,
+                        title = s.settingsKeepScreenOnTitle,
+                        subtitle = s.settingsKeepScreenOnSubtitle,
                         checked = settings.keepScreenOn,
                         onCheckedChange = { enabled ->
                             onUpdateSettings { it.copy(keepScreenOn = enabled) }
@@ -180,9 +242,9 @@ fun SettingsTab(
                     HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
 
                     SettingsSwitchRow(
-                        icon = Icons.Default.ScreenLockPortrait,
-                        title = "OLED焼き付き防止シフト",
-                        subtitle = "1分ごとに表示位置をわずかに移動させます",
+                        symbol = GoogleSymbols.DisplaySettings,
+                        title = s.settingsBurnInTitle,
+                        subtitle = s.settingsBurnInSubtitle,
                         checked = settings.burnInProtection,
                         onCheckedChange = { enabled ->
                             onUpdateSettings { it.copy(burnInProtection = enabled) }
@@ -194,7 +256,7 @@ fun SettingsTab(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            SettingsSectionTitle("時刻フォーマット")
+            SettingsSectionTitle(s.settingsSectionFormat)
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface,
@@ -202,9 +264,13 @@ fun SettingsTab(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsSwitchRow(
-                        icon = Icons.Default.Schedule,
-                        title = "24時間表記",
-                        subtitle = if (settings.use24HourFormat) "例: 14:30:05" else "例: 02:30:05",
+                        symbol = GoogleSymbols.Schedule,
+                        title = s.settings24HourTitle,
+                        subtitle = if (settings.use24HourFormat) {
+                            if (s.isEnglish) "e.g. 14:30:05" else "例: 14:30:05"
+                        } else {
+                            if (s.isEnglish) "e.g. 02:30:05 PM" else "例: 02:30:05"
+                        },
                         checked = settings.use24HourFormat,
                         onCheckedChange = { enabled ->
                             onUpdateSettings { it.copy(use24HourFormat = enabled) }
@@ -215,9 +281,9 @@ fun SettingsTab(
                     HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
 
                     SettingsSwitchRow(
-                        icon = Icons.Default.Timer,
-                        title = "秒を表示",
-                        subtitle = "時:分:秒 までリアルタイム表示します",
+                        symbol = GoogleSymbols.Timer,
+                        title = s.settingsShowSecondsTitle,
+                        subtitle = s.settingsShowSecondsSubtitle,
                         checked = settings.showSeconds,
                         onCheckedChange = { enabled ->
                             onUpdateSettings { it.copy(showSeconds = enabled) }
@@ -228,21 +294,77 @@ fun SettingsTab(
                     HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
 
                     SettingsSwitchRow(
-                        icon = Icons.Default.CalendarToday,
-                        title = "日付を表示",
-                        subtitle = "時計の下に YY/MM/DD の日付を表示します",
+                        symbol = GoogleSymbols.CalendarToday,
+                        title = s.settingsShowDateTitle,
+                        subtitle = s.settingsShowDateSubtitle,
                         checked = settings.showDate,
                         onCheckedChange = { enabled ->
                             onUpdateSettings { it.copy(showDate = enabled) }
                         },
                         testTag = "settings_show_date",
                     )
+
+                    HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
+
+                    val activeClockTz = if (settings.clockTimeZoneId.isNotBlank()) {
+                        TimeZone.getTimeZone(settings.clockTimeZoneId)
+                    } else {
+                        TimeZone.getDefault()
+                    }
+                    val clockZoneSummary = if (settings.clockTimeZoneId.isBlank()) {
+                        "${s.settingsClockTimezoneAutoPrefix}: ${activeClockTz.id})"
+                    } else {
+                        val info = WorldCityCatalog.findByZoneId(settings.clockTimeZoneId)
+                        "${info.displayName(s.isEnglish)} (${settings.clockTimeZoneId})"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                        ) {
+                            GoogleSymbolIcon(
+                                symbol = GoogleSymbols.Language,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                size = 22.dp,
+                            )
+                            Column {
+                                Text(
+                                    text = s.settingsClockTimezoneTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = clockZoneSummary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = { showClockZoneSheet = true },
+                            modifier = Modifier.testTag("settings_clock_timezone_button"),
+                        ) {
+                            Text(s.settingsChangeButton)
+                        }
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            SettingsSectionTitle("世界時計設定")
+            SettingsSectionTitle(s.settingsSectionWorld)
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface,
@@ -259,20 +381,20 @@ fun SettingsTab(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.padding(bottom = 10.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Public,
+                            GoogleSymbolIcon(
+                                symbol = GoogleSymbols.Public,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
+                                size = 22.dp,
                             )
                             Column {
                                 Text(
-                                    text = "世界時計の表示項目",
+                                    text = s.settingsWorldModeTitle,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "日付・時差・時刻のみから選択します",
+                                    text = s.settingsWorldModeSubtitle,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -291,7 +413,7 @@ fun SettingsTab(
                                     ),
                                     modifier = Modifier.testTag("settings_world_mode_${mode.id}"),
                                 ) {
-                                    Text(text = mode.labelJa, maxLines = 1)
+                                    Text(text = mode.label(s.isEnglish), maxLines = 1)
                                 }
                             }
                         }
@@ -300,9 +422,9 @@ fun SettingsTab(
                     HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
 
                     SettingsSwitchRow(
-                        icon = Icons.Default.VisibilityOff,
-                        title = "世界時計下に表示切替を出さない",
-                        subtitle = "世界時計画面には都市リストと追加ボタンのみ表示します",
+                        symbol = GoogleSymbols.VisibilityOff,
+                        title = s.settingsHideWorldModeBarTitle,
+                        subtitle = s.settingsHideWorldModeBarSubtitle,
                         checked = settings.hideWorldClockModeBar,
                         onCheckedChange = { hidden ->
                             onUpdateSettings { it.copy(hideWorldClockModeBar = hidden) }
@@ -314,7 +436,7 @@ fun SettingsTab(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            SettingsSectionTitle("タイマー・アラーム設定")
+            SettingsSectionTitle(s.settingsSectionTimerAlarm)
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface,
@@ -322,9 +444,9 @@ fun SettingsTab(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsSwitchRow(
-                        icon = Icons.AutoMirrored.Filled.VolumeUp,
-                        title = "タイマー終了音",
-                        subtitle = "タイマー終了時にアラート音を鳴らします",
+                        symbol = GoogleSymbols.VolumeUp,
+                        title = s.settingsTimerSoundTitle,
+                        subtitle = s.settingsTimerSoundSubtitle,
                         checked = settings.timerSoundEnabled,
                         onCheckedChange = { enabled ->
                             onUpdateSettings { it.copy(timerSoundEnabled = enabled) }
@@ -335,15 +457,60 @@ fun SettingsTab(
                     HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
 
                     SettingsSwitchRow(
-                        icon = Icons.Default.Vibration,
-                        title = "タイマーバイブレーション",
-                        subtitle = "タイマー終了時に振動でお知らせします",
+                        symbol = GoogleSymbols.MobileVibrate,
+                        title = s.settingsTimerVibrateTitle,
+                        subtitle = s.settingsTimerVibrateSubtitle,
                         checked = settings.timerVibrateEnabled,
                         onCheckedChange = { enabled ->
                             onUpdateSettings { it.copy(timerVibrateEnabled = enabled) }
                         },
                         testTag = "settings_timer_vibrate",
                     )
+
+                    HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                        ) {
+                            GoogleSymbolIcon(
+                                symbol = GoogleSymbols.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                size = 22.dp,
+                            )
+                            Column {
+                                Text(
+                                    text = s.settingsDefaultAlertSoundTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = settings.defaultAlertSoundName.ifBlank { s.alarmDefaultSound },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = { showDefaultSoundSheet = true },
+                            modifier = Modifier.testTag("settings_default_sound_button"),
+                        ) {
+                            Text(s.settingsChangeButton)
+                        }
+                    }
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
@@ -361,20 +528,20 @@ fun SettingsTab(
                                     .weight(1f)
                                     .padding(end = 12.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Alarm,
+                                GoogleSymbolIcon(
+                                    symbol = GoogleSymbols.Alarm,
                                     contentDescription = null,
                                     tint = if (canExactAlarm) FastestGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp),
+                                    size = 22.dp,
                                 )
                                 Column {
                                     Text(
-                                        text = "正確なアラーム権限",
+                                        text = s.settingsExactAlarmTitle,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        text = if (canExactAlarm) "許可済み" else "未許可（正確な時刻鳴動に推奨）",
+                                        text = if (canExactAlarm) s.settingsExactAlarmGranted else s.settingsExactAlarmDenied,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -389,7 +556,7 @@ fun SettingsTab(
                                 },
                                 modifier = Modifier.testTag("settings_exact_alarm_button"),
                             ) {
-                                Text(if (canExactAlarm) "確認" else "許可")
+                                Text(if (canExactAlarm) s.settingsCheckButton else s.settingsAllowButton)
                             }
                         }
                     }
@@ -398,7 +565,7 @@ fun SettingsTab(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            SettingsSectionTitle("オンライン時刻同期")
+            SettingsSectionTitle(s.settingsSectionSync)
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface,
@@ -419,22 +586,25 @@ fun SettingsTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Icon(
-                                imageVector = if (syncStatus.synced) Icons.Default.CheckCircle else Icons.Default.Sync,
+                            GoogleSymbolIcon(
+                                symbol = if (syncStatus.synced) GoogleSymbols.CheckCircle else GoogleSymbols.Sync,
                                 contentDescription = null,
                                 tint = if (syncStatus.synced) FastestGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                size = 24.dp,
                             )
                             Column {
                                 Text(
                                     text = when {
-                                        syncStatus.isSyncing -> "同期中..."
-                                        syncStatus.synced -> "サーバー時刻と同期済み"
-                                        else -> "端末時刻を使用中"
+                                        syncStatus.isSyncing -> s.settingsSyncing
+                                        syncStatus.synced -> s.settingsSynced
+                                        else -> s.settingsSyncDeviceTime
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                 )
+                                val hostLabel = syncStatus.endpointUrl?.removePrefix("https://") ?: "api-time.hamusata.f5.si"
+                                val endpointSummary = if (syncStatus.colo != null) "$hostLabel (${syncStatus.colo})" else hostLabel
                                 Text(
-                                    text = syncStatus.endpointUrl?.removePrefix("https://") ?: "api-time.hamusata.f5.si",
+                                    text = endpointSummary,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -462,7 +632,7 @@ fun SettingsTab(
                             syncStatus.offsetMs,
                         )
                         Text(
-                            text = "最終同期 $lastSyncTime  •  補正値 $offsetLabel",
+                            text = s.settingsLastSync(lastSyncTime, offsetLabel),
                             fontFamily = JetBrainsMonoFontFamily,
                             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -477,13 +647,13 @@ fun SettingsTab(
                             .align(Alignment.CenterHorizontally)
                             .testTag("settings_resync_button"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Sync,
+                        GoogleSymbolIcon(
+                            symbol = GoogleSymbols.Sync,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            size = 18.dp,
                         )
                         Text(
-                            text = "今すぐ再同期",
+                            text = s.settingsResyncNow,
                             modifier = Modifier.padding(start = 6.dp),
                         )
                     }
@@ -492,7 +662,7 @@ fun SettingsTab(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            SettingsSectionTitle("アプリ情報")
+            SettingsSectionTitle(s.settingsSectionInfo)
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface,
@@ -510,10 +680,11 @@ fun SettingsTab(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
+                        GoogleSymbolIcon(
+                            symbol = GoogleSymbols.Info,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            size = 24.dp,
                         )
                         Column {
                             Text(
@@ -521,7 +692,7 @@ fun SettingsTab(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = "バージョン ${BuildConfig.VERSION_NAME}",
+                                text = s.settingsVersionLabel(BuildConfig.VERSION_NAME),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -533,13 +704,13 @@ fun SettingsTab(
                         shape = CircleShape,
                         modifier = Modifier.testTag("settings_reset_button"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Restore,
+                        GoogleSymbolIcon(
+                            symbol = GoogleSymbols.SettingsBackupRestore,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            size = 18.dp,
                         )
                         Text(
-                            text = "初期設定に戻す",
+                            text = s.settingsResetDefaults,
                             modifier = Modifier.padding(start = 6.dp),
                         )
                     }
@@ -548,6 +719,39 @@ fun SettingsTab(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showDefaultSoundSheet) {
+        AlarmSoundPickerSheet(
+            currentSoundEnabled = true,
+            currentSoundUri = settings.defaultAlertSoundUri,
+            currentSoundName = settings.defaultAlertSoundName,
+            allowSilentOption = false,
+            previewingSoundUri = previewingSoundUri,
+            onTogglePreviewUri = onToggleSoundUriPreview,
+            onStopPreview = onStopPreview,
+            onSelectSound = { _, uri, title ->
+                onUpdateSettings {
+                    it.copy(
+                        defaultAlertSoundUri = uri,
+                        defaultAlertSoundName = title,
+                    )
+                }
+            },
+            onDismiss = { showDefaultSoundSheet = false },
+        )
+    }
+
+    if (showClockZoneSheet) {
+        ClockTimeZonePickerSheet(
+            currentZoneId = settings.clockTimeZoneId,
+            use24HourFormat = settings.use24HourFormat,
+            nowMs = System.currentTimeMillis(),
+            onSelectZoneId = { zoneId ->
+                onUpdateSettings { it.copy(clockTimeZoneId = zoneId) }
+            },
+            onDismiss = { showClockZoneSheet = false },
+        )
     }
 }
 
@@ -567,7 +771,7 @@ private fun SettingsSectionTitle(title: String) {
 
 @Composable
 private fun SettingsSwitchRow(
-    icon: ImageVector,
+    symbol: String,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -588,11 +792,11 @@ private fun SettingsSwitchRow(
                 .weight(1f)
                 .padding(end = 12.dp),
         ) {
-            Icon(
-                imageVector = icon,
+            GoogleSymbolIcon(
+                symbol = symbol,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
+                size = 22.dp,
             )
             Column {
                 Text(

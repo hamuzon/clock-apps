@@ -11,54 +11,171 @@ data class WorldCityInfo(
     val zoneId: String,
     val nameJa: String,
     val countryJa: String,
-)
+    val nameEn: String = nameJa,
+    val countryEn: String = countryJa,
+    val searchKeywords: String = "",
+) {
+    fun displayName(isEnglish: Boolean): String = if (isEnglish) nameEn else nameJa
+    fun displayCountry(isEnglish: Boolean): String = if (isEnglish) countryEn else countryJa
+}
 
 object WorldCityCatalog {
-    val cities: List<WorldCityInfo> = listOf(
-        WorldCityInfo("Asia/Tokyo", "東京", "日本"),
-        WorldCityInfo("UTC", "協定世界時 (UTC)", "世界標準時"),
-        WorldCityInfo("Europe/London", "ロンドン", "イギリス"),
-        WorldCityInfo("America/New_York", "ニューヨーク", "アメリカ"),
-        WorldCityInfo("America/Los_Angeles", "ロサンゼルス", "アメリカ"),
-        WorldCityInfo("America/Chicago", "シカゴ", "アメリカ"),
-        WorldCityInfo("America/Toronto", "トロント", "カナダ"),
-        WorldCityInfo("America/Sao_Paulo", "サンパウロ", "ブラジル"),
-        WorldCityInfo("Europe/Paris", "パリ", "フランス"),
-        WorldCityInfo("Europe/Berlin", "ベルリン", "ドイツ"),
-        WorldCityInfo("Europe/Rome", "ローマ", "イタリア"),
-        WorldCityInfo("Europe/Madrid", "マドリード", "スペイン"),
-        WorldCityInfo("Europe/Zurich", "チューリッヒ", "スイス"),
-        WorldCityInfo("Europe/Amsterdam", "アムステルダム", "オランダ"),
-        WorldCityInfo("Europe/Stockholm", "ストックホルム", "スウェーデン"),
-        WorldCityInfo("Europe/Istanbul", "イスタンブール", "トルコ"),
-        WorldCityInfo("Asia/Seoul", "ソウル", "韓国"),
-        WorldCityInfo("Asia/Taipei", "台北", "台湾"),
-        WorldCityInfo("Asia/Shanghai", "上海", "中国"),
-        WorldCityInfo("Asia/Hong_Kong", "香港", "中国"),
-        WorldCityInfo("Asia/Singapore", "シンガポール", "シンガポール"),
-        WorldCityInfo("Asia/Bangkok", "バンコク", "タイ"),
-        WorldCityInfo("Asia/Jakarta", "ジャカルタ", "インドネシア"),
-        WorldCityInfo("Asia/Manila", "マニラ", "フィリピン"),
-        WorldCityInfo("Asia/Kolkata", "ニューデリー", "インド"),
-        WorldCityInfo("Asia/Dubai", "ドバイ", "アラブ首長国連邦"),
-        WorldCityInfo("Asia/Riyadh", "リヤド", "サウジアラビア"),
-        WorldCityInfo("Australia/Sydney", "シドニー", "オーストラリア"),
-        WorldCityInfo("Australia/Melbourne", "メルボルン", "オーストラリア"),
-        WorldCityInfo("Pacific/Auckland", "オークランド", "ニュージーランド"),
-        WorldCityInfo("Pacific/Honolulu", "ホノルル", "アメリカ"),
-        WorldCityInfo("America/Anchorage", "アンカレッジ", "アメリカ"),
-        WorldCityInfo("America/Mexico_City", "メキシコシティ", "メキシコ"),
-        WorldCityInfo("America/Buenos_Aires", "ブエノスアイレス", "アルゼンチン"),
-        WorldCityInfo("Africa/Cairo", "カイロ", "エジプト"),
-        WorldCityInfo("Africa/Johannesburg", "ヨハネスブルグ", "南アフリカ"),
-        WorldCityInfo("Africa/Nairobi", "ナイロビ", "ケニア"),
+    private val priorityZoneOrder = listOf(
+        "Asia/Tokyo",
+        "UTC",
     )
 
-    fun findByZoneId(zoneId: String): WorldCityInfo {
-        return cities.find { it.zoneId == zoneId } ?: run {
-            val shortName = zoneId.substringAfterLast("/").replace('_', ' ')
-            WorldCityInfo(zoneId, shortName, zoneId.substringBefore("/"))
+    val cities: List<WorldCityInfo> by lazy {
+        priorityZoneOrder.map { buildZoneInfo(it) }
+    }
+
+    val allTimeZones: List<WorldCityInfo> by lazy {
+        val prioritySet = priorityZoneOrder.toSet()
+        val jaMapKeys = JapaneseTimezoneNames.cityJaMap.keys
+        val allSystemIds = TimeZone.getAvailableIDs().toSet()
+
+        val orderedIds = buildList {
+            priorityZoneOrder.forEach { if (it in allSystemIds || it in jaMapKeys) add(it) }
+            jaMapKeys.filter { it !in prioritySet }.sorted().forEach { add(it) }
+            allSystemIds
+                .filter { it !in prioritySet && it !in jaMapKeys }
+                .sortedWith(
+                    compareBy<String>(
+                        { id ->
+                            when {
+                                id.startsWith("Etc/") -> 2
+                                id.contains('/') -> 0
+                                else -> 1
+                            }
+                        },
+                        { it },
+                    ),
+                )
+                .forEach { add(it) }
+        }.distinct()
+
+        orderedIds.map { buildZoneInfo(it) }
+    }
+
+    private val allTimeZonesMap: Map<String, WorldCityInfo> by lazy {
+        allTimeZones.associateBy { it.zoneId }
+    }
+
+    private fun buildZoneInfo(zoneId: String): WorldCityInfo {
+        val mappedJa = JapaneseTimezoneNames.cityJaMap[zoneId]
+        val englishCity = if (zoneId == "UTC" || zoneId == "Etc/UTC") {
+            "UTC"
+        } else if (zoneId.contains('/')) {
+            zoneId.substringAfterLast('/').replace('_', ' ')
+        } else {
+            zoneId
         }
+        val tz = TimeZone.getTimeZone(zoneId)
+        val longNameEn = tz.getDisplayName(false, TimeZone.LONG, Locale.US)
+        val englishRegion = when {
+            zoneId == "UTC" || zoneId == "Etc/UTC" -> "Coordinated Universal Time"
+            zoneId.contains('/') -> zoneId.substringBefore('/')
+            else -> longNameEn
+        }
+
+        val (nameJa, countryJa) = if (mappedJa != null) {
+            parseCityAndCountry(mappedJa, zoneId)
+        } else {
+            englishCity to regionNameJa(zoneId)
+        }
+
+        val nowMs = System.currentTimeMillis()
+        val shortNameEn = formatZoneAbbreviation(tz, nowMs)
+        val longNameJa = tz.getDisplayName(false, TimeZone.LONG, Locale.JAPAN)
+        val utcStr = formatUtcOffset(tz, nowMs)
+        val extraAlias = when (zoneId) {
+            "Asia/Tokyo" -> "JST 日本標準時 Japan"
+            "UTC", "Etc/UTC" -> "UTC UCT 協定世界時 GMT"
+            else -> ""
+        }
+
+        return WorldCityInfo(
+            zoneId = zoneId,
+            nameJa = nameJa,
+            countryJa = countryJa,
+            nameEn = englishCity,
+            countryEn = englishRegion,
+            searchKeywords = "$zoneId $nameJa $countryJa $englishCity $englishRegion $shortNameEn $longNameJa $longNameEn $utcStr $extraAlias"
+                .lowercase(Locale.US),
+        )
+    }
+
+    private fun parseCityAndCountry(rawJa: String, zoneId: String): Pair<String, String> {
+        val openIdx = rawJa.indexOf('（')
+        val closeIdx = rawJa.lastIndexOf('）')
+        if (openIdx > 0 && closeIdx > openIdx) {
+            val city = rawJa.substring(0, openIdx).trim()
+            val country = rawJa.substring(openIdx + 1, closeIdx).trim()
+            return city to country
+        }
+        val subtitle = when (zoneId) {
+            "UTC", "GMT" -> "世界標準時"
+            else -> regionNameJa(zoneId)
+        }
+        return rawJa to subtitle
+    }
+
+    private fun regionNameJa(zoneId: String): String {
+        return when (zoneId.substringBefore('/', "")) {
+            "Asia" -> "アジア"
+            "Europe" -> "ヨーロッパ"
+            "America" -> "アメリカ大陸"
+            "Africa" -> "アフリカ"
+            "Pacific" -> "太平洋"
+            "Atlantic" -> "大西洋"
+            "Indian" -> "インド洋"
+            "Australia" -> "オーストラリア"
+            "Antarctica" -> "南極"
+            "Arctic" -> "北極"
+            "Etc" -> "UTC / GMT"
+            "US" -> "アメリカ合衆国"
+            "Canada" -> "カナダ"
+            "Brazil" -> "ブラジル"
+            "Mexico" -> "メキシコ"
+            else -> "標準タイムゾーン"
+        }
+    }
+
+    fun findByZoneId(zoneId: String): WorldCityInfo {
+        return allTimeZonesMap[zoneId] ?: buildZoneInfo(zoneId)
+    }
+
+    fun searchTimeZones(
+        query: String,
+        excludedZoneIds: Set<String> = emptySet(),
+    ): List<WorldCityInfo> {
+        val q = query.trim().lowercase(Locale.US)
+        if (q.isEmpty()) {
+            return if (excludedZoneIds.isEmpty()) {
+                allTimeZones
+            } else {
+                allTimeZones.filter { it.zoneId !in excludedZoneIds }
+            }
+        }
+        return allTimeZones.filter { zone ->
+            zone.zoneId !in excludedZoneIds && (
+                zone.searchKeywords.contains(q) ||
+                    zone.nameJa.lowercase(Locale.US).contains(q) ||
+                    zone.countryJa.lowercase(Locale.US).contains(q) ||
+                    zone.zoneId.lowercase(Locale.US).contains(q)
+                )
+        }
+    }
+
+    fun formatZoneAbbreviation(tz: TimeZone, epochMillis: Long): String {
+        if (tz.id == "UTC" || tz.id == "Etc/UTC") return "UTC"
+        if (tz.id == "Asia/Tokyo") return "JST"
+        val isDst = tz.inDaylightTime(Date(epochMillis))
+        return tz.getDisplayName(isDst, TimeZone.SHORT, Locale.US)
+    }
+
+    fun isDaylightSavingActive(tz: TimeZone, epochMillis: Long): Boolean {
+        return tz.inDaylightTime(Date(epochMillis))
     }
 
     fun formatUtcOffset(tz: TimeZone, epochMillis: Long): String {
@@ -70,14 +187,23 @@ object WorldCityCatalog {
         return String.format(Locale.US, "UTC%s%02d:%02d", sign, hours, minutes)
     }
 
-    fun formatDiffFromLocal(targetTz: TimeZone, localTz: TimeZone, epochMillis: Long): String {
+    fun formatDiffFromLocal(
+        targetTz: TimeZone,
+        localTz: TimeZone,
+        epochMillis: Long,
+        isEnglish: Boolean = false,
+    ): String {
         val diffMs = targetTz.getOffset(epochMillis) - localTz.getOffset(epochMillis)
-        if (diffMs == 0) return "時差なし"
+        if (diffMs == 0) return if (isEnglish) "Same time" else "時差なし"
         val sign = if (diffMs > 0) "+" else "-"
         val totalMinutes = abs(diffMs) / 60_000
         val hours = totalMinutes / 60
         val mins = totalMinutes % 60
-        return if (mins == 0) "${sign}${hours}時間" else "${sign}${hours}時間${mins}分"
+        return if (isEnglish) {
+            if (mins == 0) "${sign}${hours}h" else "${sign}${hours}h ${mins}m"
+        } else {
+            if (mins == 0) "${sign}${hours}時間" else "${sign}${hours}時間${mins}分"
+        }
     }
 
     fun getRelativeDayLabel(targetTz: TimeZone, localTz: TimeZone, epochMillis: Long): String {
@@ -112,7 +238,12 @@ object WorldCityCatalog {
         return SimpleDateFormat(pattern, Locale.US).apply { timeZone = tz }.format(Date(epochMillis))
     }
 
-    fun formatShortDate(epochMillis: Long, tz: TimeZone): String {
-        return SimpleDateFormat("yy/MM/dd (E)", Locale.JAPAN).apply { timeZone = tz }.format(Date(epochMillis))
+    fun formatShortDate(
+        epochMillis: Long,
+        tz: TimeZone,
+        isEnglish: Boolean = false,
+    ): String {
+        val locale = if (isEnglish) Locale.US else Locale.JAPAN
+        return SimpleDateFormat("yy/MM/dd (E)", locale).apply { timeZone = tz }.format(Date(epochMillis))
     }
 }

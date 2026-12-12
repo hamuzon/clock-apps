@@ -11,6 +11,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "alarms")
@@ -24,6 +26,9 @@ data class AlarmEntity(
     val repeatDaysMask: Int = 0,
     val soundEnabled: Boolean = true,
     val vibrateEnabled: Boolean = true,
+    /** Empty string means system default alarm sound */
+    val soundUri: String = "",
+    val soundName: String = "",
 ) {
     fun isDaySelected(dayIndexZeroSun: Int): Boolean = (repeatDaysMask and (1 shl dayIndexZeroSun)) != 0
 
@@ -45,7 +50,7 @@ interface AlarmDao {
     suspend fun delete(alarm: AlarmEntity)
 }
 
-@Database(entities = [AlarmEntity::class], version = 1, exportSchema = false)
+@Database(entities = [AlarmEntity::class], version = 2, exportSchema = false)
 abstract class ClockDatabase : RoomDatabase() {
     abstract fun alarmDao(): AlarmDao
 
@@ -53,13 +58,22 @@ abstract class ClockDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: ClockDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE alarms ADD COLUMN soundUri TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE alarms ADD COLUMN soundName TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): ClockDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     ClockDatabase::class.java,
                     "clock_database",
-                ).build()
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
                 INSTANCE = instance
                 instance
             }

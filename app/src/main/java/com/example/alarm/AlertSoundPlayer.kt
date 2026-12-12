@@ -2,16 +2,26 @@ package com.example.alarm
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.media.ToneGenerator
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 
+data class AlarmSoundOption(
+    val uriString: String,
+    val title: String,
+    val isDefault: Boolean = false,
+)
+
 class AlertSoundPlayer(context: Context) {
     private val appContext = context.applicationContext
     private var ringtone: Ringtone? = null
+    private var fallbackToneGenerator: ToneGenerator? = null
 
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val vm = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
@@ -21,14 +31,23 @@ class AlertSoundPlayer(context: Context) {
         appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
-    fun startAlert(playSound: Boolean = true, vibrate: Boolean = true) {
+    fun startAlert(
+        playSound: Boolean = true,
+        vibrate: Boolean = true,
+        soundUriString: String = "",
+    ) {
         stopAlert()
         if (playSound) {
+            var played = false
             try {
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                val targetUri = soundUriString
+                    .takeIf { it.isNotBlank() }
+                    ?.let { Uri.parse(it) }
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                     ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                     ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                val rt = RingtoneManager.getRingtone(appContext, uri)
+
+                val rt = targetUri?.let { RingtoneManager.getRingtone(appContext, it) }
                 if (rt != null) {
                     rt.audioAttributes = AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
@@ -39,8 +58,18 @@ class AlertSoundPlayer(context: Context) {
                     }
                     rt.play()
                     ringtone = rt
+                    played = true
                 }
             } catch (_: Exception) {
+            }
+
+            if (!played) {
+                try {
+                    val tg = ToneGenerator(AudioManager.STREAM_ALARM, 85)
+                    tg.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 1200)
+                    fallbackToneGenerator = tg
+                } catch (_: Exception) {
+                }
             }
         }
         if (vibrate) {
@@ -64,6 +93,12 @@ class AlertSoundPlayer(context: Context) {
         }
         ringtone = null
         try {
+            fallbackToneGenerator?.stopTone()
+            fallbackToneGenerator?.release()
+        } catch (_: Exception) {
+        }
+        fallbackToneGenerator = null
+        try {
             vibrator?.cancel()
         } catch (_: Exception) {
         }
@@ -79,5 +114,76 @@ class AlertSoundPlayer(context: Context) {
             }
         } catch (_: Exception) {
         }
+    }
+
+    companion object {
+        fun resolveSoundTitle(context: Context, uriString: String, defaultLabel: String): String {
+            if (uriString.isBlank()) return defaultLabel
+            return try {
+                val uri = Uri.parse(uriString)
+                val rt = RingtoneManager.getRingtone(context, uri)
+                rt?.getTitle(context)?.takeIf { it.isNotBlank() } ?: defaultLabel
+            } catch (_: Exception) {
+                defaultLabel
+            }
+        }
+
+        fun loadSystemAlarmSounds(context: Context, defaultLabel: String): List<AlarmSoundOption> {
+            val result = mutableListOf(
+                AlarmSoundOption(
+                    uriString = "",
+                    title = defaultLabel,
+                    isDefault = true,
+                ),
+            )
+            val seenUris = mutableSetOf<String>()
+            try {
+                val rm = RingtoneManager(context).apply {
+                    setType(RingtoneManager.TYPE_ALARM)
+                }
+                val cursor = rm.cursor
+                cursor?.use { c ->
+                    while (c.moveToNext()) {
+                        val pos = c.position
+                        val uri = rm.getRingtoneUri(pos)?.toString() ?: continue
+                        if (!seenUris.add(uri)) continue
+                        val title = c.getString(RingtoneManager.TITLE_COLUMN_INDEX)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: continue
+                        result.add(AlarmSoundOption(uriString = uri, title = title))
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            return result
+        }
+    }
+}
+
+object ActiveAlarmRingController {
+    @Volatile
+    private var activePlayer: AlertSoundPlayer? = null
+
+    @Synchronized
+    fun start(
+        context: Context,
+        playSound: Boolean,
+        vibrate: Boolean,
+        soundUriString: String,
+    ) {
+        activePlayer?.stopAlert()
+        val player = AlertSoundPlayer(context.applicationContext)
+        player.startAlert(
+            playSound = playSound,
+            vibrate = vibrate,
+            soundUriString = soundUriString,
+        )
+        activePlayer = player
+    }
+
+    @Synchronized
+    fun stop() {
+        activePlayer?.stopAlert()
+        activePlayer = null
     }
 }

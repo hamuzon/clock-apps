@@ -15,11 +15,16 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.AlarmEntity
 import java.util.Calendar
+import java.util.Locale
 
 object AlarmNotificationHelper {
     const val CHANNEL_ID = "clock_alarms_channel"
+    const val ACTION_STOP_ALARM = "com.example.alarm.ACTION_STOP_ALARM"
     const val EXTRA_ALARM_ID = "extra_alarm_id"
     const val EXTRA_ALARM_LABEL = "extra_alarm_label"
+    const val EXTRA_ALARM_SOUND_ENABLED = "extra_alarm_sound_enabled"
+    const val EXTRA_ALARM_VIBRATE_ENABLED = "extra_alarm_vibrate_enabled"
+    const val EXTRA_ALARM_SOUND_URI = "extra_alarm_sound_uri"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -43,6 +48,7 @@ object AlarmNotificationHelper {
         notificationId: Int,
         title: String,
         body: String,
+        stopActionIntent: PendingIntent? = null,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -62,31 +68,72 @@ object AlarmNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_clock)
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(contentPendingIntent)
-            .build()
+
+        if (stopActionIntent != null) {
+            val stopLabel = if (Locale.getDefault().language == "en") "Stop" else "停止"
+            builder.addAction(0, stopLabel, stopActionIntent)
+            builder.setDeleteIntent(stopActionIntent)
+        }
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(notificationId, notification)
+        nm.notify(notificationId, builder.build())
+    }
+
+    fun cancelNotification(context: Context, notificationId: Int) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(notificationId)
     }
 }
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val alarmId = intent.getIntExtra(AlarmNotificationHelper.EXTRA_ALARM_ID, 1001)
+        if (intent.action == AlarmNotificationHelper.ACTION_STOP_ALARM) {
+            ActiveAlarmRingController.stop()
+            AlarmNotificationHelper.cancelNotification(context, alarmId)
+            return
+        }
+
         val label = intent.getStringExtra(AlarmNotificationHelper.EXTRA_ALARM_LABEL)
-            ?.takeIf { it.isNotBlank() } ?: "アラーム"
+            ?.takeIf { it.isNotBlank() } ?: context.getString(R.string.app_name)
+        val soundEnabled = intent.getBooleanExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_ENABLED, true)
+        val vibrateEnabled = intent.getBooleanExtra(AlarmNotificationHelper.EXTRA_ALARM_VIBRATE_ENABLED, true)
+        val soundUri = intent.getStringExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_URI) ?: ""
+
+        if (soundEnabled || vibrateEnabled) {
+            ActiveAlarmRingController.start(
+                context = context,
+                playSound = soundEnabled,
+                vibrate = vibrateEnabled,
+                soundUriString = soundUri,
+            )
+        }
+
+        val stopIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmNotificationHelper.ACTION_STOP_ALARM
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_ID, alarmId)
+        }
+        val stopPendingIntent = PendingIntent.getBroadcast(
+            context,
+            alarmId + 50_000,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         AlarmNotificationHelper.showNotification(
             context = context,
             notificationId = alarmId,
             title = label,
-            body = "Clock",
+            body = context.getString(R.string.app_name),
+            stopActionIntent = stopPendingIntent,
         )
     }
 }
@@ -161,6 +208,9 @@ object AlarmScheduler {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(AlarmNotificationHelper.EXTRA_ALARM_ID, alarm.id)
             putExtra(AlarmNotificationHelper.EXTRA_ALARM_LABEL, alarm.label)
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_ENABLED, alarm.soundEnabled)
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_VIBRATE_ENABLED, alarm.vibrateEnabled)
+            putExtra(AlarmNotificationHelper.EXTRA_ALARM_SOUND_URI, alarm.soundUri)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -173,6 +223,7 @@ object AlarmScheduler {
     fun formatTimeUntilNextAlarm(
         alarms: List<AlarmEntity>,
         nowMillis: Long = System.currentTimeMillis(),
+        isEnglish: Boolean = false,
     ): String? {
         val enabled = alarms.filter { it.enabled }
         if (enabled.isEmpty()) return null
@@ -181,11 +232,20 @@ object AlarmScheduler {
         val days = diffMinutes / (24 * 60)
         val hours = (diffMinutes % (24 * 60)) / 60
         val mins = diffMinutes % 60
-        return buildString {
-            append("次のアラームまで ")
-            if (days > 0) append("${days}日")
-            if (hours > 0) append("${hours}時間")
-            append("${mins}分")
+        return if (isEnglish) {
+            buildString {
+                append("Next alarm in ")
+                if (days > 0) append("${days}d ")
+                if (hours > 0) append("${hours}h ")
+                append("${mins}m")
+            }
+        } else {
+            buildString {
+                append("次のアラームまで ")
+                if (days > 0) append("${days}日")
+                if (hours > 0) append("${hours}時間")
+                append("${mins}分")
+            }
         }
     }
 }

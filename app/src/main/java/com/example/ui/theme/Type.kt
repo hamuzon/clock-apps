@@ -31,6 +31,10 @@ val PlusJakartaSansFontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Bold),
 )
 
+val MaterialSymbolsFontFamily = FontFamily(
+    Font(R.font.material_symbols_rounded, FontWeight.Normal),
+)
+
 val ClockTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = PottaOneFontFamily,
