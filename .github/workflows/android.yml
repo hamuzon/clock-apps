@@ -1,4 +1,3 @@
-
 name: Android APK Build
 
 on:
@@ -18,21 +17,46 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK
-        uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: 17
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Generate signing key
+        run: |
+          keytool -genkeypair \
+            -v \
+            -keystore "$RUNNER_TEMP/clock-release.jks" \
+            -storepass "clock-build-password" \
+            -keypass "clock-build-password" \
+            -alias upload \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Hamu Clock, OU=Android, O=Hamusata, L=Japan, ST=Aomori, C=JP"
+
       - name: Build Release APK
-        run: chmod +x gradlew && ./gradlew assembleRelease
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/clock-release.jks
+          STORE_PASSWORD: clock-build-password
+          KEY_PASSWORD: clock-build-password
+          KEY_ALIAS: upload
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Rename APK
+        run: |
+          mkdir -p release
+          cp app/build/outputs/apk/release/app-release.apk release/hamu-clock-v1.0.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Android-Release-APK
-          path: app/build/outputs/apk/release/*.apk
+          name: hamu-clock-v1.0
+          path: release/hamu-clock-v1.0.apk
           if-no-files-found: error
