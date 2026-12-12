@@ -1,7 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -39,12 +46,17 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -52,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -67,8 +80,11 @@ import com.example.ui.theme.SlowestCoral
 import com.example.ui.theme.SurfaceBlackElevated
 import com.example.ui.theme.SurfaceBlackVariant
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun AlarmTab(
@@ -184,6 +200,10 @@ fun AlarmTab(
                                 onToggleEnabled = {
                                     onRequestNotificationPermission()
                                     onToggleAlarm(alarm)
+                                },
+                                onDelete = {
+                                    onStopPreview()
+                                    onDeleteAlarm(alarm)
                                 },
                             )
                         }
@@ -313,6 +333,8 @@ fun AlarmTab(
     }
 }
 
+private const val SWIPE_DELETE_THRESHOLD_FRACTION = 0.3f
+
 @Composable
 private fun GoogleClockAlarmCard(
     alarm: AlarmEntity,
@@ -320,88 +342,184 @@ private fun GoogleClockAlarmCard(
     use24HourFormat: Boolean,
     onOpenEditor: () -> Unit,
     onToggleEnabled: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val s = LocalAppStrings.current
     val scheduleText = remember(alarm.repeatDaysMask, alarm.hour, alarm.minute, alarm.enabled, nowMillis / 60_000L, s.isEnglish) {
         formatGoogleClockScheduleLine(alarm, nowMillis, s)
     }
 
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 0.6.dp,
-            color = if (alarm.enabled) OutlineSubtle.copy(alpha = 0.85f) else OutlineSubtle.copy(alpha = 0.45f),
-        ),
+    val scope = rememberCoroutineScope()
+    val swipeOffset = remember(alarm.id) { Animatable(0f) }
+    var cardWidthPx by remember(alarm.id) { mutableFloatStateOf(0f) }
+    val revealProgress = if (cardWidthPx > 0f) {
+        (abs(swipeOffset.value) / (cardWidthPx * SWIPE_DELETE_THRESHOLD_FRACTION)).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("alarm_card_${alarm.id}"),
+            .clip(RoundedCornerShape(24.dp))
+            .onSizeChanged { cardWidthPx = it.width.toFloat() },
     ) {
+        // スワイプでカードが動いた分だけ見える削除ヒント
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(SlowestCoral.copy(alpha = 0.12f + 0.58f * revealProgress)),
+        )
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenEditor)
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .align(if (swipeOffset.value >= 0f) Alignment.CenterStart else Alignment.CenterEnd)
+                .padding(horizontal = 24.dp)
+                .alpha(revealProgress),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp),
-            ) {
-                if (alarm.label.isNotBlank()) {
-                    Text(
-                        text = alarm.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (alarm.enabled) ClockWhite.copy(alpha = 0.88f) else TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(bottom = 2.dp),
+            GoogleSymbolIcon(
+                symbol = GoogleSymbols.Delete,
+                contentDescription = null,
+                tint = ClockWhite,
+                size = 22.dp,
+            )
+            Text(
+                text = s.alarmDelete,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = ClockWhite,
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                width = 0.6.dp,
+                color = if (alarm.enabled) OutlineSubtle.copy(alpha = 0.85f) else OutlineSubtle.copy(alpha = 0.45f),
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(swipeOffset.value.roundToInt(), 0) }
+                .pointerInput(alarm.id) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val width = size.width.toFloat()
+                            val current = swipeOffset.value
+                            if (width > 0f && abs(current) >= width * SWIPE_DELETE_THRESHOLD_FRACTION) {
+                                scope.launch {
+                                    swipeOffset.animateTo(
+                                        targetValue = if (current > 0f) width else -width,
+                                        animationSpec = tween(durationMillis = 180),
+                                    )
+                                    onDelete()
+                                }
+                            } else {
+                                // 削除途中（しきい値未満）で指を離した場合は削除をキャンセルして元に戻す
+                                scope.launch {
+                                    swipeOffset.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                swipeOffset.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val width = size.width.toFloat()
+                            if (width > 0f) {
+                                scope.launch {
+                                    swipeOffset.snapTo(
+                                        (swipeOffset.value + dragAmount).coerceIn(-width, width),
+                                    )
+                                }
+                            }
+                        },
                     )
                 }
-
-                AlarmTimeFormattedText(
-                    hour = alarm.hour,
-                    minute = alarm.minute,
-                    enabled = alarm.enabled,
-                    use24HourFormat = use24HourFormat,
-                    fontSizeSp = 38,
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp),
+                .testTag("alarm_card_${alarm.id}"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenEditor)
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
                 ) {
-                    Text(
-                        text = scheduleText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (alarm.enabled) ClockWhite.copy(alpha = 0.78f) else TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (alarm.soundName.isNotBlank() || !alarm.soundEnabled) {
+                    if (alarm.label.isNotBlank()) {
                         Text(
-                            text = "•",
-                            color = TextSecondary,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        GoogleSymbolIcon(
-                            symbol = if (alarm.soundEnabled) GoogleSymbols.MusicNote else GoogleSymbols.VolumeOff,
-                            contentDescription = null,
-                            tint = TextSecondary,
-                            size = 14.dp,
+                            text = alarm.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (alarm.enabled) ClockWhite.copy(alpha = 0.88f) else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 2.dp),
                         )
                     }
-                }
-            }
 
-            Switch(
-                checked = alarm.enabled,
-                onCheckedChange = { onToggleEnabled() },
-                modifier = Modifier.testTag("alarm_switch_${alarm.id}"),
-            )
+                    AlarmTimeFormattedText(
+                        hour = alarm.hour,
+                        minute = alarm.minute,
+                        enabled = alarm.enabled,
+                        use24HourFormat = use24HourFormat,
+                        fontSizeSp = 38,
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Text(
+                            text = scheduleText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (alarm.enabled) ClockWhite.copy(alpha = 0.78f) else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (alarm.soundName.isNotBlank() || !alarm.soundEnabled) {
+                            Text(
+                                text = "•",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            GoogleSymbolIcon(
+                                symbol = if (alarm.soundEnabled) GoogleSymbols.MusicNote else GoogleSymbols.VolumeOff,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                size = 14.dp,
+                            )
+                        }
+                    }
+                }
+
+                Switch(
+                    checked = alarm.enabled,
+                    onCheckedChange = { onToggleEnabled() },
+                    modifier = Modifier.testTag("alarm_switch_${alarm.id}"),
+                )
+            }
         }
     }
 }
