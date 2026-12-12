@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -8,8 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -24,21 +25,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.LapRecord
@@ -78,10 +80,9 @@ fun StopwatchTab(
 ) {
     val s = LocalAppStrings.current
     val hasLaps = state.laps.isNotEmpty()
+    val orderedLaps = remember(state.laps) { state.laps.asReversed() }
     val minLapMs = if (state.laps.size >= 2) state.laps.minOf { it.lapDurationMs } else null
     val maxLapMs = if (state.laps.size >= 2) state.laps.maxOf { it.lapDurationMs } else null
-    val lastLap = state.laps.firstOrNull()
-    val currentLapMs = (state.elapsedMs - (lastLap?.totalElapsedMs ?: 0L)).coerceAtLeast(0L)
 
     BoxWithConstraints(
         modifier = modifier
@@ -97,9 +98,9 @@ fun StopwatchTab(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 880.dp)
+                    .widthIn(max = 900.dp)
                     .padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
@@ -107,40 +108,51 @@ fun StopwatchTab(
                         .weight(1f)
                         .fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = s.stopwatchTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(modifier = Modifier.height(20.dp))
-                    GoogleClockDigitalReadout(
+                    GoogleClockFixedReadout(
                         state = state,
-                        currentLapMs = currentLapMs,
-                        compact = hasLaps,
                         maxAvailableWidth = boxMaxWidth / 2f,
                         onTapReadout = onToggleRun,
                     )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    GoogleClockStopwatchControls(
+                    Box(
+                        modifier = Modifier
+                            .height(104.dp)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = hasLaps,
+                            enter = fadeIn(tween(180)),
+                            exit = fadeOut(tween(150)),
+                        ) {
+                            GoogleClockHorizontalLapCards(
+                                laps = orderedLaps,
+                                minLapMs = minLapMs,
+                                maxLapMs = maxLapMs,
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GoogleClockStackedControls(
                         state = state,
                         onToggleRun = onToggleRun,
                         onLap = onLap,
                         onReset = onReset,
-                    )
-                }
-
-                if (hasLaps) {
-                    GoogleClockLapList(
-                        laps = state.laps,
-                        minLapMs = minLapMs,
-                        maxLapMs = maxLapMs,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .widthIn(max = 420.dp),
+                        compact = true,
                     )
                 }
             }
@@ -148,53 +160,59 @@ fun StopwatchTab(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 540.dp)
-                    .padding(vertical = 16.dp),
+                    .widthIn(max = 460.dp)
+                    .padding(vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     text = s.stopwatchTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
                 )
 
-                if (!hasLaps) {
-                    Spacer(modifier = Modifier.weight(1f))
-                } else {
-                    Spacer(modifier = Modifier.height(18.dp))
-                }
+                Spacer(modifier = Modifier.weight(0.45f))
 
-                GoogleClockDigitalReadout(
+                // Stationary time readout — position never shifts when laps are added or cleared
+                GoogleClockFixedReadout(
                     state = state,
-                    currentLapMs = currentLapMs,
-                    compact = hasLaps,
                     maxAvailableWidth = boxMaxWidth,
                     onTapReadout = onToggleRun,
                 )
 
-                if (hasLaps) {
-                    Spacer(modifier = Modifier.height(18.dp))
-                    GoogleClockLapList(
-                        laps = state.laps,
-                        minLapMs = minLapMs,
-                        maxLapMs = maxLapMs,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Fixed middle slot between readout and stacked controls for horizontal lap cards
+                Box(
+                    modifier = Modifier
+                        .height(108.dp)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = hasLaps,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(150)),
+                    ) {
+                        GoogleClockHorizontalLapCards(
+                            laps = orderedLaps,
+                            minLapMs = minLapMs,
+                            maxLapMs = maxLapMs,
+                        )
+                    }
                 }
 
-                GoogleClockStopwatchControls(
+                Spacer(modifier = Modifier.weight(0.55f))
+
+                GoogleClockStackedControls(
                     state = state,
                     onToggleRun = onToggleRun,
                     onLap = onLap,
                     onReset = onReset,
-                    modifier = Modifier.padding(bottom = 10.dp),
+                    compact = boxMaxHeight < 660.dp,
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
         }
@@ -202,11 +220,9 @@ fun StopwatchTab(
 }
 
 @Composable
-private fun GoogleClockDigitalReadout(
+private fun GoogleClockFixedReadout(
     state: StopwatchUiState,
-    currentLapMs: Long,
-    compact: Boolean,
-    maxAvailableWidth: androidx.compose.ui.unit.Dp,
+    maxAvailableWidth: Dp,
     onTapReadout: () -> Unit,
 ) {
     val s = LocalAppStrings.current
@@ -231,17 +247,15 @@ private fun GoogleClockDigitalReadout(
     val centis = formatCentisDigits(state.elapsedMs)
     val hasHours = mainTime.length > 5
     val mainFontSize = when {
-        compact && hasHours -> 38.sp
-        compact -> 54.sp
-        maxAvailableWidth < 360.dp && hasHours -> 42.sp
-        maxAvailableWidth < 360.dp -> 56.sp
-        hasHours -> 52.sp
-        else -> 72.sp
+        maxAvailableWidth < 360.dp && hasHours -> 40.sp
+        maxAvailableWidth < 360.dp -> 54.sp
+        hasHours -> 50.sp
+        else -> 68.sp
     }
     val centisFontSize = when {
-        compact -> 28.sp
-        maxAvailableWidth < 360.dp -> 28.sp
-        else -> 36.sp
+        maxAvailableWidth < 360.dp -> 30.sp
+        hasHours -> 30.sp
+        else -> 40.sp
     }
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -260,9 +274,9 @@ private fun GoogleClockDigitalReadout(
             withStyle(
                 SpanStyle(
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = centisFontSize,
-                    color = ClockWhite.copy(alpha = 0.72f),
+                    color = ClockWhite.copy(alpha = 0.75f),
                 ),
             ) {
                 append(".$centis")
@@ -270,8 +284,8 @@ private fun GoogleClockDigitalReadout(
         }
     }
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .clip(RoundedCornerShape(24.dp))
             .clickable(
@@ -281,7 +295,7 @@ private fun GoogleClockDigitalReadout(
                 onClickLabel = if (state.isRunning) s.stopwatchPause else s.stopwatchStart,
                 onClick = onTapReadout,
             )
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Text(
             text = readoutAnnotated,
@@ -296,214 +310,213 @@ private fun GoogleClockDigitalReadout(
                 .alpha(pulseAlpha)
                 .testTag("stopwatch_readout"),
         )
-        if (state.laps.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = formatStopwatchTime(currentLapMs),
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 16.sp,
-                color = TextSecondary,
-                maxLines = 1,
-                softWrap = false,
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            )
-        }
     }
 }
 
 @Composable
-private fun GoogleClockStopwatchControls(
-    state: StopwatchUiState,
-    onToggleRun: () -> Unit,
-    onLap: () -> Unit,
-    onReset: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val s = LocalAppStrings.current
-    val hasElapsed = state.elapsedMs > 0L
-    val centerCorner by animateDpAsState(
-        targetValue = if (state.isRunning) 24.dp else 48.dp,
-        animationSpec = tween(durationMillis = 200),
-        label = "playPauseCorner",
-    )
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier.width(62.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = hasElapsed,
-                enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.8f),
-                exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.8f),
-            ) {
-                Surface(
-                    onClick = onReset,
-                    shape = CircleShape,
-                    color = SurfaceBlackVariant,
-                    modifier = Modifier
-                        .size(58.dp)
-                        .testTag("stopwatch_reset_button"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        GoogleSymbolIcon(
-                            symbol = GoogleSymbols.RestartAlt,
-                            contentDescription = s.stopwatchReset,
-                            tint = ClockWhite,
-                            size = 24.dp,
-                        )
-                    }
-                }
-            }
-        }
-
-        Button(
-            onClick = onToggleRun,
-            shape = RoundedCornerShape(centerCorner),
-            contentPadding = PaddingValues(0.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = ClockWhite,
-                contentColor = ClockBlack,
-            ),
-            modifier = Modifier
-                .size(width = 104.dp, height = 72.dp)
-                .testTag("stopwatch_start_pause_button"),
-        ) {
-            GoogleSymbolIcon(
-                symbol = if (state.isRunning) GoogleSymbols.Pause else GoogleSymbols.PlayArrow,
-                contentDescription = if (state.isRunning) s.stopwatchPause else s.stopwatchStart,
-                tint = ClockBlack,
-                size = 34.dp,
-            )
-        }
-
-        Box(
-            modifier = Modifier.width(62.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = hasElapsed,
-                enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.8f),
-                exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.8f),
-            ) {
-                Surface(
-                    onClick = onLap,
-                    enabled = state.isRunning,
-                    shape = CircleShape,
-                    color = SurfaceBlackVariant,
-                    modifier = Modifier
-                        .size(58.dp)
-                        .alpha(if (state.isRunning) 1f else 0.36f)
-                        .testTag("stopwatch_lap_button"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        GoogleSymbolIcon(
-                            symbol = GoogleSymbols.Flag,
-                            contentDescription = s.stopwatchLap,
-                            tint = ClockWhite,
-                            size = 22.dp,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoogleClockLapList(
+private fun GoogleClockHorizontalLapCards(
     laps: List<LapRecord>,
     minLapMs: Long?,
     maxLapMs: Long?,
     modifier: Modifier = Modifier,
 ) {
-    val s = LocalAppStrings.current
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = s.stopwatchLapColNum,
-                style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary,
-                modifier = Modifier.weight(0.75f),
-            )
-            Text(
-                text = s.stopwatchLapColSplit,
-                style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1.125f),
-            )
-            Text(
-                text = s.stopwatchLapColTotal,
-                style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1.125f),
-            )
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(laps.size) {
+        if (laps.isNotEmpty()) {
+            listState.animateScrollToItem(laps.lastIndex)
         }
-        HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.6f), thickness = 0.5.dp)
+    }
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(vertical = 2.dp),
-        ) {
-            items(laps, key = { it.lapNumber }) { lap ->
-                val isFastest = minLapMs != null && lap.lapDurationMs == minLapMs
-                val isSlowest = maxLapMs != null && lap.lapDurationMs == maxLapMs && minLapMs != maxLapMs
+    LazyRow(
+        state = listState,
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(laps, key = { it.lapNumber }) { lap ->
+            val isFastest = minLapMs != null && lap.lapDurationMs == minLapMs
+            val isSlowest = maxLapMs != null && lap.lapDurationMs == maxLapMs && minLapMs != maxLapMs
 
-                Row(
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (isFastest || isSlowest) 1.dp else 0.8.dp,
+                    color = when {
+                        isFastest -> FastestGreen.copy(alpha = 0.65f)
+                        isSlowest -> SlowestCoral.copy(alpha = 0.65f)
+                        else -> OutlineSubtle.copy(alpha = 0.7f)
+                    },
+                ),
+                modifier = Modifier
+                    .width(106.dp)
+                    .height(98.dp)
+                    .testTag("stopwatch_lap_card_${lap.lapNumber}"),
+            ) {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .fillMaxSize()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = String.format(Locale.US, "# %d", lap.lapNumber),
+                        text = String.format(Locale.US, "%02d", lap.lapNumber),
                         fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                         color = when {
                             isFastest -> FastestGreen
                             isSlowest -> SlowestCoral
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> TextSecondary
                         },
-                        style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-                        modifier = Modifier.weight(0.75f),
                     )
-
                     Text(
                         text = formatStopwatchTime(lap.lapDurationMs),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = if (isFastest || isSlowest) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 15.sp,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
                         color = when {
                             isFastest -> FastestGreen
                             isSlowest -> SlowestCoral
                             else -> ClockWhite
                         },
-                        style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1.125f),
                     )
-
                     Text(
                         text = formatStopwatchTime(lap.totalElapsedMs),
                         fontFamily = JetBrainsMonoFontFamily,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1.125f),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        color = TextSecondary,
                     )
                 }
-                HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.35f), thickness = 0.5.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoogleClockStackedControls(
+    state: StopwatchUiState,
+    onToggleRun: () -> Unit,
+    onLap: () -> Unit,
+    onReset: () -> Unit,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalAppStrings.current
+    val hasElapsed = state.elapsedMs > 0L
+
+    val primaryBg by animateColorAsState(
+        targetValue = if (state.isRunning) SlowestCoral else ClockWhite,
+        animationSpec = tween(200),
+        label = "primaryBg",
+    )
+    val primaryFg by animateColorAsState(
+        targetValue = if (state.isRunning) ClockWhite else ClockBlack,
+        animationSpec = tween(200),
+        label = "primaryFg",
+    )
+    val primaryCorner by animateDpAsState(
+        targetValue = if (state.isRunning) 26.dp else 44.dp,
+        animationSpec = tween(200),
+        label = "primaryCorner",
+    )
+
+    val primaryHeight = if (compact) 68.dp else 78.dp
+    val secondaryHeight = if (compact) 54.dp else 60.dp
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 360.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Button(
+            onClick = onToggleRun,
+            shape = RoundedCornerShape(primaryCorner),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = primaryBg,
+                contentColor = primaryFg,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(primaryHeight)
+                .testTag("stopwatch_start_pause_button"),
+        ) {
+            Text(
+                text = if (state.isRunning) s.stopwatchPause else s.stopwatchStart,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 18.sp,
+            )
+        }
+
+        // Reserve fixed space for Reset & Lap pills so the readout never shifts on Start
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(secondaryHeight * 2 + 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AnimatedVisibility(
+                visible = hasElapsed,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(150)),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        onClick = onReset,
+                        shape = CircleShape,
+                        color = SurfaceBlackVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(secondaryHeight)
+                            .testTag("stopwatch_reset_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = s.stopwatchReset,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = ClockWhite,
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onLap,
+                        enabled = state.isRunning,
+                        shape = CircleShape,
+                        color = SurfaceBlackVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(secondaryHeight)
+                            .alpha(if (state.isRunning) 1f else 0.42f)
+                            .testTag("stopwatch_lap_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = s.stopwatchLap,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = ClockWhite,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

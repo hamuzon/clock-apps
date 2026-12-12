@@ -391,12 +391,19 @@ fun WorldClockTab(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    Text(
-                                        text = cityTime,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = cityTime,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = WorldCityCatalog.formatShortDate(nowMillis, tz, isEnglish = s.isEnglish),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }

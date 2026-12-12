@@ -131,17 +131,24 @@ fun ClockTimeZonePickerSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        text = WorldCityCatalog.formatTime(
-                            epochMillis = nowMs,
-                            tz = deviceTz,
-                            showSeconds = false,
-                            use24Hour = use24HourFormat,
-                        ),
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = WorldCityCatalog.formatTime(
+                                epochMillis = nowMs,
+                                tz = deviceTz,
+                                showSeconds = false,
+                                use24Hour = use24HourFormat,
+                            ),
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = WorldCityCatalog.formatShortDate(nowMs, deviceTz, isEnglish = s.isEnglish),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
@@ -195,17 +202,24 @@ fun ClockTimeZonePickerSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Text(
-                                text = WorldCityCatalog.formatTime(
-                                    epochMillis = nowMs,
-                                    tz = tz,
-                                    showSeconds = false,
-                                    use24Hour = use24HourFormat,
-                                ),
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = WorldCityCatalog.formatTime(
+                                        epochMillis = nowMs,
+                                        tz = tz,
+                                        showSeconds = false,
+                                        use24Hour = use24HourFormat,
+                                    ),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = WorldCityCatalog.formatShortDate(nowMs, tz, isEnglish = s.isEnglish),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

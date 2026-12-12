@@ -38,6 +38,24 @@ enum class WorldClockDisplayMode(
     }
 }
 
+enum class TimeSyncSource(
+    val id: String,
+    val labelJa: String,
+    val labelEn: String,
+) {
+    AUTO("auto", "自動 (優先順)", "Auto"),
+    HAMUSATA("hamusata", "hamusata.f5.si", "hamusata.f5.si"),
+    HAMUZON_JP("hamuzon_jp", "hamuzon-jp.f5.si", "hamuzon-jp.f5.si"),
+    CUSTOM_NTP("custom_ntp", "外部 NTP", "External NTP");
+
+    fun label(isEnglish: Boolean): String = if (isEnglish) labelEn else labelJa
+
+    companion object {
+        fun fromId(id: String?): TimeSyncSource =
+            entries.find { it.id == id } ?: AUTO
+    }
+}
+
 data class ClockSettings(
     val appLanguage: AppLanguage = AppLanguage.JA,
     val autoHideClockBar: Boolean = true,
@@ -53,6 +71,8 @@ data class ClockSettings(
     val clockTimeZoneId: String = "",
     val defaultAlertSoundUri: String = "",
     val defaultAlertSoundName: String = "",
+    val timeSyncSource: TimeSyncSource = TimeSyncSource.AUTO,
+    val customNtpDomain: String = "",
 )
 
 val DEFAULT_WORLD_CITIES = listOf(
@@ -79,6 +99,8 @@ class WorldClockPreferencesRepository(private val context: Context) {
     private val keyClockTimeZoneId = stringPreferencesKey("clock_time_zone_id")
     private val keyDefaultAlertSoundUri = stringPreferencesKey("default_alert_sound_uri")
     private val keyDefaultAlertSoundName = stringPreferencesKey("default_alert_sound_name")
+    private val keyTimeSyncSource = stringPreferencesKey("time_sync_source")
+    private val keyCustomNtpDomain = stringPreferencesKey("custom_ntp_domain")
 
     val worldCityIdsFlow: Flow<List<String>> = context.worldClockStore.data.map { prefs ->
         val raw = prefs[keyWorldCities]
@@ -128,6 +150,8 @@ class WorldClockPreferencesRepository(private val context: Context) {
             prefs[keyClockTimeZoneId] = updated.clockTimeZoneId
             prefs[keyDefaultAlertSoundUri] = updated.defaultAlertSoundUri
             prefs[keyDefaultAlertSoundName] = updated.defaultAlertSoundName
+            prefs[keyTimeSyncSource] = updated.timeSyncSource.id
+            prefs[keyCustomNtpDomain] = updated.customNtpDomain.trim()
         }
     }
 
@@ -146,5 +170,7 @@ class WorldClockPreferencesRepository(private val context: Context) {
         clockTimeZoneId = prefs[keyClockTimeZoneId] ?: "",
         defaultAlertSoundUri = prefs[keyDefaultAlertSoundUri] ?: "",
         defaultAlertSoundName = prefs[keyDefaultAlertSoundName] ?: "",
+        timeSyncSource = TimeSyncSource.fromId(prefs[keyTimeSyncSource]),
+        customNtpDomain = prefs[keyCustomNtpDomain] ?: "",
     )
 }

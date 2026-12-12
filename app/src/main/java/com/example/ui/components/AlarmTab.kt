@@ -1,10 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -26,20 +22,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +64,7 @@ import com.example.ui.theme.ClockWhite
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutlineSubtle
 import com.example.ui.theme.SlowestCoral
+import com.example.ui.theme.SurfaceBlackElevated
 import com.example.ui.theme.SurfaceBlackVariant
 import com.example.ui.theme.TextSecondary
 import java.util.Calendar
@@ -90,21 +89,13 @@ fun AlarmTab(
     modifier: Modifier = Modifier,
 ) {
     val s = LocalAppStrings.current
-    var expandedAlarmId by remember { mutableStateOf<Int?>(null) }
-    var pendingExpandLatest by remember { mutableStateOf(false) }
+    var editorDraft by remember { mutableStateOf<AlarmEntity?>(null) }
 
     var timePickerTarget by remember { mutableStateOf<AlarmEntity?>(null) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    var timePickerIsDraftEdit by remember { mutableStateOf(false) }
 
-    var labelTarget by remember { mutableStateOf<AlarmEntity?>(null) }
-    var soundPickerTarget by remember { mutableStateOf<AlarmEntity?>(null) }
-
-    LaunchedEffect(alarms.size, pendingExpandLatest) {
-        if (pendingExpandLatest && alarms.isNotEmpty()) {
-            expandedAlarmId = alarms.maxByOrNull { it.id }?.id
-            pendingExpandLatest = false
-        }
-    }
+    var showLabelDialog by remember { mutableStateOf(false) }
+    var showSoundPicker by remember { mutableStateOf(false) }
 
     val nextAlarmLabel = remember(alarms, nowMillis / 15_000L, s.isEnglish) {
         AlarmScheduler.formatTimeUntilNextAlarm(alarms, nowMillis, isEnglish = s.isEnglish)
@@ -122,34 +113,27 @@ fun AlarmTab(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = 20.dp),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = s.alarmTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
                         text = nextAlarmLabel ?: s.alarmNoActive,
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (nextAlarmLabel != null) {
-                            ClockWhite.copy(alpha = 0.85f)
+                            ClockWhite.copy(alpha = 0.82f)
                         } else {
                             TextSecondary
                         },
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
 
@@ -192,43 +176,14 @@ fun AlarmTab(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(alarms, key = { it.id }) { alarm ->
-                            val isExpanded = expandedAlarmId == alarm.id
-                            val isPreviewing = previewingAlarmId == alarm.id
                             GoogleClockAlarmCard(
                                 alarm = alarm,
                                 nowMillis = nowMillis,
-                                isExpanded = isExpanded,
-                                isPreviewing = isPreviewing,
                                 use24HourFormat = use24HourFormat,
-                                onToggleExpand = {
-                                    expandedAlarmId = if (isExpanded) null else alarm.id
-                                },
-                                onEditTime = {
-                                    timePickerTarget = alarm
-                                    showTimePicker = true
-                                },
+                                onOpenEditor = { editorDraft = alarm },
                                 onToggleEnabled = {
                                     onRequestNotificationPermission()
                                     onToggleAlarm(alarm)
-                                },
-                                onToggleDay = { dayIndex ->
-                                    onSaveAlarm(alarm.withToggledDay(dayIndex).copy(enabled = true))
-                                },
-                                onEditLabel = {
-                                    labelTarget = alarm
-                                },
-                                onPickSound = {
-                                    soundPickerTarget = alarm
-                                },
-                                onToggleVibrate = {
-                                    onSaveAlarm(alarm.copy(vibrateEnabled = !alarm.vibrateEnabled))
-                                },
-                                onTogglePreview = {
-                                    onTogglePreview(alarm)
-                                },
-                                onDelete = {
-                                    if (expandedAlarmId == alarm.id) expandedAlarmId = null
-                                    onDeleteAlarm(alarm)
                                 },
                             )
                         }
@@ -239,6 +194,7 @@ fun AlarmTab(
             FloatingActionButton(
                 onClick = {
                     val cal = Calendar.getInstance()
+                    timePickerIsDraftEdit = false
                     timePickerTarget = AlarmEntity(
                         id = 0,
                         hour = cal.get(Calendar.HOUR_OF_DAY),
@@ -248,15 +204,14 @@ fun AlarmTab(
                         soundUri = defaultAlertSoundUri,
                         soundName = defaultAlertSoundName,
                     )
-                    showTimePicker = true
                 },
-                shape = CircleShape,
+                shape = RoundedCornerShape(18.dp),
                 containerColor = ClockWhite,
                 contentColor = ClockBlack,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 20.dp)
-                    .size(64.dp)
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 20.dp)
+                    .size(60.dp)
                     .testTag("add_alarm_fab"),
             ) {
                 GoogleSymbolIcon(
@@ -269,60 +224,91 @@ fun AlarmTab(
         }
     }
 
-    if (showTimePicker && timePickerTarget != null) {
-        val target = timePickerTarget!!
+    editorDraft?.let { draft ->
+        val isPreviewing = previewingAlarmId == draft.id ||
+            (previewingSoundUri != null && previewingSoundUri == draft.soundUri)
+        AlarmEditorBottomSheet(
+            alarm = draft,
+            nowMillis = nowMillis,
+            use24HourFormat = use24HourFormat,
+            isPreviewing = isPreviewing,
+            onUpdateDraft = { updated -> editorDraft = updated },
+            onEditTime = {
+                timePickerIsDraftEdit = true
+                timePickerTarget = draft
+            },
+            onEditLabel = { showLabelDialog = true },
+            onPickSound = { showSoundPicker = true },
+            onTogglePreview = { onTogglePreview(draft) },
+            onDelete = {
+                onStopPreview()
+                if (draft.id != 0) {
+                    onDeleteAlarm(draft)
+                }
+                editorDraft = null
+            },
+            onSave = {
+                onStopPreview()
+                onRequestNotificationPermission()
+                onSaveAlarm(draft)
+                editorDraft = null
+            },
+            onDismiss = {
+                onStopPreview()
+                editorDraft = null
+            },
+        )
+    }
+
+    timePickerTarget?.let { target ->
         GoogleClockTimePickerDialog(
-            title = if (target.id == 0) s.alarmAddTitle else s.alarmEditTitle,
+            title = if (target.id == 0 && !timePickerIsDraftEdit) s.alarmAddTitle else s.alarmEditTitle,
             initialHour = target.hour,
             initialMinute = target.minute,
             use24HourFormat = use24HourFormat,
-            onDismiss = { showTimePicker = false },
+            onDismiss = { timePickerTarget = null },
             onConfirm = { hour, minute ->
-                onRequestNotificationPermission()
-                val updated = target.copy(
-                    hour = hour,
-                    minute = minute,
-                    enabled = true,
-                )
-                if (target.id == 0) {
-                    pendingExpandLatest = true
+                if (timePickerIsDraftEdit) {
+                    editorDraft = editorDraft?.copy(hour = hour, minute = minute)
+                } else {
+                    onRequestNotificationPermission()
+                    onSaveAlarm(target.copy(hour = hour, minute = minute, enabled = true))
                 }
-                onSaveAlarm(updated)
-                showTimePicker = false
+                timePickerTarget = null
             },
         )
     }
 
-    labelTarget?.let { target ->
+    if (showLabelDialog && editorDraft != null) {
+        val draft = editorDraft!!
         AlarmLabelDialog(
-            initialLabel = target.label,
-            onDismiss = { labelTarget = null },
+            initialLabel = draft.label,
+            onDismiss = { showLabelDialog = false },
             onSave = { newLabel ->
-                onSaveAlarm(target.copy(label = newLabel.trim()))
-                labelTarget = null
+                editorDraft = draft.copy(label = newLabel.trim())
+                showLabelDialog = false
             },
         )
     }
 
-    soundPickerTarget?.let { target ->
+    if (showSoundPicker && editorDraft != null) {
+        val draft = editorDraft!!
         AlarmSoundPickerSheet(
-            currentSoundEnabled = target.soundEnabled,
-            currentSoundUri = target.soundUri,
-            currentSoundName = target.soundName,
+            currentSoundEnabled = draft.soundEnabled,
+            currentSoundUri = draft.soundUri,
+            currentSoundName = draft.soundName,
             allowSilentOption = true,
             previewingSoundUri = previewingSoundUri,
             onTogglePreviewUri = onToggleSoundUriPreview,
             onStopPreview = onStopPreview,
             onSelectSound = { soundEnabled, uri, title ->
-                val updated = target.copy(
+                editorDraft = draft.copy(
                     soundEnabled = soundEnabled,
                     soundUri = uri,
                     soundName = title,
                 )
-                soundPickerTarget = updated
-                onSaveAlarm(updated)
             },
-            onDismiss = { soundPickerTarget = null },
+            onDismiss = { showSoundPicker = false },
         )
     }
 }
@@ -331,247 +317,281 @@ fun AlarmTab(
 private fun GoogleClockAlarmCard(
     alarm: AlarmEntity,
     nowMillis: Long,
-    isExpanded: Boolean,
-    isPreviewing: Boolean,
     use24HourFormat: Boolean,
-    onToggleExpand: () -> Unit,
-    onEditTime: () -> Unit,
+    onOpenEditor: () -> Unit,
     onToggleEnabled: () -> Unit,
-    onToggleDay: (Int) -> Unit,
-    onEditLabel: () -> Unit,
-    onPickSound: () -> Unit,
-    onToggleVibrate: () -> Unit,
-    onTogglePreview: () -> Unit,
-    onDelete: () -> Unit,
 ) {
     val s = LocalAppStrings.current
     val scheduleText = remember(alarm.repeatDaysMask, alarm.hour, alarm.minute, alarm.enabled, nowMillis / 60_000L, s.isEnglish) {
         formatGoogleClockScheduleLine(alarm, nowMillis, s)
-    }
-    val soundLabel = when {
-        !alarm.soundEnabled -> s.alarmSilent
-        alarm.soundName.isNotBlank() -> alarm.soundName
-        else -> s.alarmDefaultSound
     }
 
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
-            width = if (isExpanded) 1.dp else 0.5.dp,
-            color = if (isExpanded) OutlineSubtle.copy(alpha = 0.9f) else OutlineSubtle.copy(alpha = 0.45f),
+            width = 0.6.dp,
+            color = if (alarm.enabled) OutlineSubtle.copy(alpha = 0.85f) else OutlineSubtle.copy(alpha = 0.45f),
         ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("alarm_card_${alarm.id}"),
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenEditor)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+            ) {
+                if (alarm.label.isNotBlank()) {
+                    Text(
+                        text = alarm.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (alarm.enabled) ClockWhite.copy(alpha = 0.88f) else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
+                }
+
+                AlarmTimeFormattedText(
+                    hour = alarm.hour,
+                    minute = alarm.minute,
+                    enabled = alarm.enabled,
+                    use24HourFormat = use24HourFormat,
+                    fontSizeSp = 38,
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text(
+                        text = scheduleText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (alarm.enabled) ClockWhite.copy(alpha = 0.78f) else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (alarm.soundName.isNotBlank() || !alarm.soundEnabled) {
+                        Text(
+                            text = "•",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        GoogleSymbolIcon(
+                            symbol = if (alarm.soundEnabled) GoogleSymbols.MusicNote else GoogleSymbols.VolumeOff,
+                            contentDescription = null,
+                            tint = TextSecondary,
+                            size = 14.dp,
+                        )
+                    }
+                }
+            }
+
+            Switch(
+                checked = alarm.enabled,
+                onCheckedChange = { onToggleEnabled() },
+                modifier = Modifier.testTag("alarm_switch_${alarm.id}"),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AlarmEditorBottomSheet(
+    alarm: AlarmEntity,
+    nowMillis: Long,
+    use24HourFormat: Boolean,
+    isPreviewing: Boolean,
+    onUpdateDraft: (AlarmEntity) -> Unit,
+    onEditTime: () -> Unit,
+    onEditLabel: () -> Unit,
+    onPickSound: () -> Unit,
+    onTogglePreview: () -> Unit,
+    onDelete: () -> Unit,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val s = LocalAppStrings.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val soundLabel = when {
+        !alarm.soundEnabled -> s.alarmSilent
+        alarm.soundName.isNotBlank() -> alarm.soundName
+        else -> s.alarmDefaultSound
+    }
+    val nextSummary = remember(alarm.enabled, alarm.hour, alarm.minute, alarm.repeatDaysMask, nowMillis / 15_000L, s.isEnglish) {
+        if (!alarm.enabled) {
+            s.alarmStatusOff
+        } else {
+            AlarmScheduler.formatTimeUntilNextAlarm(listOf(alarm), nowMillis, isEnglish = s.isEnglish)
+                ?: s.alarmStatusOn
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = SurfaceBlackElevated,
+        contentColor = ClockWhite,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = OutlineSubtle)
+        },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggleExpand)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
         ) {
-            // Optional label line above time (Google Clock style)
-            if (alarm.label.isNotBlank() && !isExpanded) {
-                Text(
-                    text = alarm.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (alarm.enabled) ClockWhite.copy(alpha = 0.85f) else TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 2.dp),
-                )
-            }
-
+            // Top time + Edit pill (matching Google Clock bottom sheet)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Tapping time directly edits hour/minute
-                Column(
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable(onClick = onEditTime)
-                        .padding(vertical = 2.dp, horizontal = 2.dp),
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
                 ) {
                     AlarmTimeFormattedText(
                         hour = alarm.hour,
                         minute = alarm.minute,
-                        enabled = alarm.enabled,
+                        enabled = true,
                         use24HourFormat = use24HourFormat,
+                        fontSizeSp = 44,
                     )
-                    if (!isExpanded) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 4.dp),
-                        ) {
-                            Text(
-                                text = scheduleText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (alarm.enabled) ClockWhite.copy(alpha = 0.78f) else TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (alarm.soundName.isNotBlank() || !alarm.soundEnabled) {
-                                Text(
-                                    text = "•",
-                                    color = TextSecondary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                GoogleSymbolIcon(
-                                    symbol = if (alarm.soundEnabled) GoogleSymbols.MusicNote else GoogleSymbols.VolumeOff,
-                                    contentDescription = null,
-                                    tint = TextSecondary,
-                                    size = 14.dp,
-                                )
-                            }
-                        }
-                    }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Surface(
+                    onClick = onEditTime,
+                    shape = CircleShape,
+                    color = SurfaceBlackVariant,
+                    modifier = Modifier.testTag("alarm_sheet_edit_time"),
                 ) {
-                    Switch(
-                        checked = alarm.enabled,
-                        onCheckedChange = { onToggleEnabled() },
-                        modifier = Modifier.testTag("alarm_switch_${alarm.id}"),
+                    Text(
+                        text = s.alarmEditButton,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ClockWhite,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                     )
-                    IconButton(
-                        onClick = onToggleExpand,
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 7 Day-of-Week pill toggles
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                s.alarmWeekdaysShort.forEachIndexed { dayIndex, dayName ->
+                    val selected = alarm.isDaySelected(dayIndex)
+                    Surface(
+                        onClick = {
+                            onUpdateDraft(alarm.withToggledDay(dayIndex).copy(enabled = true))
+                        },
+                        shape = CircleShape,
+                        color = if (selected) ClockWhite else SurfaceBlackVariant,
+                        contentColor = if (selected) ClockBlack else TextSecondary,
                         modifier = Modifier
-                            .size(48.dp)
-                            .testTag("alarm_expand_${alarm.id}"),
+                            .weight(1f)
+                            .height(42.dp)
+                            .testTag("alarm_${alarm.id}_day_$dayIndex"),
                     ) {
-                        GoogleSymbolIcon(
-                            symbol = if (isExpanded) GoogleSymbols.ExpandLess else GoogleSymbols.ExpandMore,
-                            contentDescription = if (isExpanded) s.alarmCollapseDesc else s.alarmExpandDesc,
-                            tint = TextSecondary,
-                            size = 22.dp,
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = dayName,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
                     }
                 }
             }
 
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Status + On/Off switch row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(
+                Text(
+                    text = nextSummary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (alarm.enabled) ClockWhite.copy(alpha = 0.85f) else TextSecondary,
+                )
+                Switch(
+                    checked = alarm.enabled,
+                    onCheckedChange = { enabled ->
+                        onUpdateDraft(alarm.copy(enabled = enabled))
+                    },
+                    modifier = Modifier.testTag("alarm_sheet_enable_switch"),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Grouped option rows (matching Google Clock sheet cards)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AlarmSheetOptionRow(
+                    icon = GoogleSymbols.Label,
+                    title = s.alarmAddLabel,
+                    trailingText = alarm.label.ifBlank { s.alarmLabelPlaceholder },
+                    trailingMuted = alarm.label.isBlank(),
+                    onClick = onEditLabel,
+                    testTag = "alarm_label_row_${alarm.id}",
+                )
+
+                AlarmSheetOptionRow(
+                    icon = if (alarm.soundEnabled) GoogleSymbols.MusicNote else GoogleSymbols.VolumeOff,
+                    title = s.alarmSound,
+                    trailingText = soundLabel,
+                    trailingMuted = !alarm.soundEnabled,
+                    onClick = onPickSound,
+                    testTag = "alarm_sound_row_${alarm.id}",
+                )
+
+                Surface(
+                    onClick = { onUpdateDraft(alarm.copy(vibrateEnabled = !alarm.vibrateEnabled)) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = SurfaceBlackVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp),
+                        .testTag("alarm_vibrate_row_${alarm.id}"),
                 ) {
-                    // 7 Circular Day-of-Week toggles right inside card (Google Clock signature)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        s.alarmWeekdaysShort.forEachIndexed { dayIndex, dayName ->
-                            val selected = alarm.isDaySelected(dayIndex)
-                            Surface(
-                                onClick = { onToggleDay(dayIndex) },
-                                shape = CircleShape,
-                                color = if (selected) ClockWhite else SurfaceBlackVariant,
-                                contentColor = if (selected) ClockBlack else TextSecondary,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .testTag("alarm_${alarm.id}_day_$dayIndex"),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = dayName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Inline Label row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onEditLabel)
-                            .padding(vertical = 10.dp, horizontal = 4.dp)
-                            .testTag("alarm_label_row_${alarm.id}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        GoogleSymbolIcon(
-                            symbol = GoogleSymbols.Label,
-                            contentDescription = null,
-                            tint = TextSecondary,
-                            size = 20.dp,
-                        )
-                        Text(
-                            text = alarm.label.ifBlank { s.alarmAddLabel },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (alarm.label.isNotBlank()) ClockWhite else TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
-                    // Alarm Sound row (persisted per alarm)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onPickSound)
-                            .padding(vertical = 10.dp, horizontal = 4.dp)
-                            .testTag("alarm_sound_row_${alarm.id}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        GoogleSymbolIcon(
-                            symbol = if (alarm.soundEnabled) GoogleSymbols.MusicNote else GoogleSymbols.VolumeOff,
-                            contentDescription = null,
-                            tint = if (alarm.soundEnabled) ClockWhite else TextSecondary,
-                            size = 20.dp,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = soundLabel,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (alarm.soundEnabled) ClockWhite else TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    // Vibrate row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onToggleVibrate)
-                            .padding(vertical = 6.dp, horizontal = 4.dp)
-                            .testTag("alarm_vibrate_row_${alarm.id}"),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             GoogleSymbolIcon(
                                 symbol = GoogleSymbols.MobileVibrate,
                                 contentDescription = null,
-                                tint = TextSecondary,
+                                tint = ClockWhite.copy(alpha = 0.85f),
                                 size = 20.dp,
                             )
                             Text(
@@ -582,58 +602,136 @@ private fun GoogleClockAlarmCard(
                         }
                         Switch(
                             checked = alarm.vibrateEnabled,
-                            onCheckedChange = { onToggleVibrate() },
+                            onCheckedChange = {
+                                onUpdateDraft(alarm.copy(vibrateEnabled = it))
+                            },
                             modifier = Modifier.testTag("alarm_vibrate_switch_${alarm.id}"),
                         )
                     }
+                }
 
-                    HorizontalDivider(
-                        color = OutlineSubtle.copy(alpha = 0.45f),
-                        modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
-                    )
-
-                    // Delete & Preview actions
+                Surface(
+                    onClick = onTogglePreview,
+                    shape = RoundedCornerShape(16.dp),
+                    color = SurfaceBlackVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("alarm_preview_${alarm.id}"),
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        TextButton(
-                            onClick = onDelete,
-                            modifier = Modifier.testTag("alarm_delete_${alarm.id}"),
-                        ) {
-                            GoogleSymbolIcon(
-                                symbol = GoogleSymbols.Delete,
-                                contentDescription = null,
-                                tint = SlowestCoral,
-                                size = 18.dp,
-                            )
-                            Text(
-                                text = s.alarmDelete,
-                                color = SlowestCoral,
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
-
-                        TextButton(
-                            onClick = onTogglePreview,
-                            modifier = Modifier.testTag("alarm_preview_${alarm.id}"),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             GoogleSymbolIcon(
                                 symbol = if (isPreviewing) GoogleSymbols.Stop else GoogleSymbols.VolumeUp,
                                 contentDescription = null,
-                                tint = ClockWhite,
-                                size = 18.dp,
+                                tint = if (isPreviewing) SlowestCoral else ClockWhite.copy(alpha = 0.85f),
+                                size = 20.dp,
                             )
                             Text(
                                 text = if (isPreviewing) s.alarmStopDesc else s.alarmPreviewDesc,
-                                color = ClockWhite,
-                                modifier = Modifier.padding(start = 6.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (isPreviewing) SlowestCoral else ClockWhite,
                             )
                         }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Bottom Delete & Save pill actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    onClick = onDelete,
+                    shape = CircleShape,
+                    color = SurfaceBlackVariant,
+                    modifier = Modifier.testTag("alarm_delete_${alarm.id}"),
+                ) {
+                    Text(
+                        text = s.alarmDelete,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SlowestCoral,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 13.dp),
+                    )
+                }
+
+                Button(
+                    onClick = onSave,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ClockWhite,
+                        contentColor = ClockBlack,
+                    ),
+                    modifier = Modifier.testTag("alarm_sheet_save"),
+                ) {
+                    Text(
+                        text = s.alarmSave,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlarmSheetOptionRow(
+    icon: String,
+    title: String,
+    trailingText: String,
+    trailingMuted: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = SurfaceBlackVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            GoogleSymbolIcon(
+                symbol = icon,
+                contentDescription = null,
+                tint = ClockWhite.copy(alpha = 0.85f),
+                size = 20.dp,
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = ClockWhite,
+            )
+            Text(
+                text = trailingText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (trailingMuted) TextSecondary else ClockWhite.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -644,6 +742,7 @@ private fun AlarmTimeFormattedText(
     minute: Int,
     enabled: Boolean,
     use24HourFormat: Boolean,
+    fontSizeSp: Int,
 ) {
     val textColor = if (enabled) ClockWhite else TextSecondary.copy(alpha = 0.6f)
     if (use24HourFormat) {
@@ -651,7 +750,7 @@ private fun AlarmTimeFormattedText(
             text = String.format(Locale.US, "%02d:%02d", hour, minute),
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 38.sp,
+            fontSize = fontSizeSp.sp,
             color = textColor,
             style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
         )
@@ -661,7 +760,7 @@ private fun AlarmTimeFormattedText(
         val annotated = buildAnnotatedString {
             append(String.format(Locale.US, "%d:%02d", h12, minute))
             append(" ")
-            withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium)) {
+            withStyle(SpanStyle(fontSize = (fontSizeSp * 0.42f).sp, fontWeight = FontWeight.Medium)) {
                 append(amPm)
             }
         }
@@ -669,7 +768,7 @@ private fun AlarmTimeFormattedText(
             text = annotated,
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 38.sp,
+            fontSize = fontSizeSp.sp,
             color = textColor,
             style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
         )

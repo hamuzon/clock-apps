@@ -22,10 +22,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.example.data.TimeSyncSource
 
 enum class TimerPhase {
     IDLE,
@@ -83,6 +85,7 @@ data class TimeSyncStatus(
     val offsetMs: Long = 0L,
     val lastSyncEpochMs: Long? = null,
     val colo: String? = null,
+    val errorMessage: String? = null,
 )
 
 class ClockViewModel(application: Application) : AndroidViewModel(application) {
@@ -175,9 +178,16 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun performSync() {
-        _syncStatus.update { it.copy(isSyncing = true) }
-        val result = TimeSyncClient.syncTime()
+    private suspend fun performSync(
+        overrideSource: TimeSyncSource? = null,
+        overrideCustomDomain: String? = null,
+    ) {
+        val currentSettings = worldRepo.clockSettingsFlow.first()
+        val source = overrideSource ?: currentSettings.timeSyncSource
+        val customDomain = overrideCustomDomain ?: currentSettings.customNtpDomain
+
+        _syncStatus.update { it.copy(isSyncing = true, errorMessage = null) }
+        val result = TimeSyncClient.syncTime(source = source, customDomain = customDomain)
         if (result.success) {
             anchorServerEpochMs = result.anchorServerEpochMs
             anchorElapsedMs = result.anchorElapsedMs
@@ -190,9 +200,19 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
                 offsetMs = result.offsetMs,
                 lastSyncEpochMs = result.syncedAtEpochMs,
                 colo = result.colo,
+                errorMessage = null,
             )
         } else {
-            _syncStatus.update { it.copy(isSyncing = false) }
+            synced = false
+            _syncStatus.value = TimeSyncStatus(
+                synced = false,
+                isSyncing = false,
+                endpointUrl = null,
+                offsetMs = 0L,
+                lastSyncEpochMs = null,
+                colo = null,
+                errorMessage = result.errorMessage,
+            )
         }
     }
 
@@ -203,9 +223,35 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectTimeSyncSource(source: TimeSyncSource) {
+        viewModelScope.launch {
+            worldRepo.updateClockSettings { it.copy(timeSyncSource = source) }
+            if (source != TimeSyncSource.CUSTOM_NTP || clockSettings.value.customNtpDomain.isNotBlank()) {
+                performSync(overrideSource = source)
+            }
+        }
+    }
+
+    fun saveAndSyncCustomNtpDomain(domain: String) {
+        val cleaned = domain.trim()
+        viewModelScope.launch {
+            worldRepo.updateClockSettings {
+                it.copy(
+                    timeSyncSource = TimeSyncSource.CUSTOM_NTP,
+                    customNtpDomain = cleaned,
+                )
+            }
+            performSync(
+                overrideSource = TimeSyncSource.CUSTOM_NTP,
+                overrideCustomDomain = cleaned,
+            )
+        }
+    }
+
     fun resetClockSettings() {
         viewModelScope.launch {
             worldRepo.updateClockSettings { ClockSettings() }
+            performSync(overrideSource = TimeSyncSource.AUTO, overrideCustomDomain = "")
         }
     }
 

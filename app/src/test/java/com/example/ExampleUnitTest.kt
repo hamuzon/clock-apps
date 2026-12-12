@@ -152,4 +152,27 @@ class ExampleUnitTest {
         )
         assertEquals(0.5f, item.progress, 0.001f)
     }
+
+    @Test
+    fun customNtpTargetParsingAndTimestampRoundTrip() {
+        val nict = TimeSyncClient.parseCustomSyncTarget("ntp.nict.jp")
+        assertEquals(com.example.data.CustomSyncTarget.NtpServer("ntp.nict.jp", 123), nict)
+
+        val customPort = TimeSyncClient.parseCustomSyncTarget("ntp://time.google.com:1123")
+        assertEquals(com.example.data.CustomSyncTarget.NtpServer("time.google.com", 1123), customPort)
+
+        val httpTarget = TimeSyncClient.parseCustomSyncTarget("https://api-time.hamusata.f5.si/api/sync")
+        assertEquals(
+            com.example.data.CustomSyncTarget.HttpApi("https://api-time.hamusata.f5.si/api/sync"),
+            httpTarget,
+        )
+
+        assertEquals(com.example.data.CustomSyncTarget.Invalid, TimeSyncClient.parseCustomSyncTarget("   "))
+
+        val packet = ByteArray(48)
+        val expectedMs = 1_797_082_205_500L
+        TimeSyncClient.writeNtpTimestamp(packet, 40, expectedMs)
+        val decodedMs = TimeSyncClient.readNtpTimestampMillis(packet, 40)
+        assertTrue(kotlin.math.abs(decodedMs - expectedMs) <= 2L)
+    }
 }

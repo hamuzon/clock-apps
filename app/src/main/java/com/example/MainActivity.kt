@@ -359,6 +359,8 @@ fun ClockAppRoot(
                                 onStopPreview = viewModel::stopAlarmPreview,
                                 onUpdateSettings = viewModel::updateClockSettings,
                                 onSelectWorldDisplayMode = viewModel::setWorldDisplayMode,
+                                onSelectTimeSyncSource = viewModel::selectTimeSyncSource,
+                                onSaveCustomNtpDomain = viewModel::saveAndSyncCustomNtpDomain,
                                 onResyncNow = viewModel::resyncTimeNow,
                                 onResetSettings = viewModel::resetClockSettings,
                             )

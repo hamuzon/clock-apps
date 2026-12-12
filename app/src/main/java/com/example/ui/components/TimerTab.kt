@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -194,7 +195,6 @@ fun TimerTab(
                             text = s.timerTitle,
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(modifier = Modifier.height(14.dp))
@@ -220,7 +220,7 @@ fun TimerTab(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Box(
@@ -228,42 +228,17 @@ fun TimerTab(
                         .widthIn(max = 880.dp)
                         .fillMaxSize(),
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         Text(
                             text = s.timerTitle,
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 16.dp, bottom = 12.dp),
+                                .padding(top = 16.dp, bottom = 14.dp),
                         )
 
-                        if (state.timers.size == 1) {
-                            val single = state.timers.first()
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .padding(bottom = 84.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                SingleHeroTimerView(
-                                    item = single,
-                                    isWideLandscape = isWideLandscape,
-                                    onPause = { onPauseTimer(single.id) },
-                                    onResume = { onResumeTimer(single.id) },
-                                    onReset = { onResetTimer(single.id) },
-                                    onAddOneMinute = { onAddOneMinute(single.id) },
-                                    onDelete = { onDeleteTimer(single.id) },
-                                    onEditLabel = { editingLabelTarget = single },
-                                    onStopAlert = { onStopAlert(single.id) },
-                                )
-                            }
-                        } else if (isWideLandscape) {
+                        if (isWideLandscape) {
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(2),
                                 modifier = Modifier.fillMaxSize(),
@@ -272,8 +247,9 @@ fun TimerTab(
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 items(state.timers, key = { it.id }) { timer ->
-                                    MultiTimerCard(
+                                    GoogleClockTimerCard(
                                         item = timer,
+                                        ringDiameter = 128.dp,
                                         onPause = { onPauseTimer(timer.id) },
                                         onResume = { onResumeTimer(timer.id) },
                                         onReset = { onResetTimer(timer.id) },
@@ -285,14 +261,16 @@ fun TimerTab(
                                 }
                             }
                         } else {
+                            val ringDiameter = if (state.timers.size == 1) 156.dp else 132.dp
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(bottom = 96.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 items(state.timers, key = { it.id }) { timer ->
-                                    MultiTimerCard(
+                                    GoogleClockTimerCard(
                                         item = timer,
+                                        ringDiameter = ringDiameter,
                                         onPause = { onPauseTimer(timer.id) },
                                         onResume = { onResumeTimer(timer.id) },
                                         onReset = { onResetTimer(timer.id) },
@@ -308,13 +286,13 @@ fun TimerTab(
 
                     FloatingActionButton(
                         onClick = onOpenAddPad,
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(18.dp),
                         containerColor = ClockWhite,
                         contentColor = ClockBlack,
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
+                            .align(Alignment.BottomEnd)
                             .padding(bottom = 20.dp)
-                            .size(64.dp)
+                            .size(60.dp)
                             .testTag("timer_add_fab"),
                     ) {
                         GoogleSymbolIcon(
@@ -553,10 +531,17 @@ private fun NumpadKeyButton(
     }
 }
 
+/**
+ * Matches the Google Clock Timers card layout:
+ * - Header: clickable label on top-left, circular close ('×') button on top-right
+ * - Body left: circular progress ring with countdown digits + reset button tucked inside
+ * - Body right: stacked +1:00 pill above Play/Pause/Stop pill
+ * - Finished state switches card surface to bright high-contrast accent
+ */
 @Composable
-private fun SingleHeroTimerView(
+private fun GoogleClockTimerCard(
     item: TimerItemState,
-    isWideLandscape: Boolean,
+    ringDiameter: Dp,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onReset: () -> Unit,
@@ -566,272 +551,13 @@ private fun SingleHeroTimerView(
     onStopAlert: () -> Unit,
 ) {
     val s = LocalAppStrings.current
-    val animatedProgress by animateFloatAsState(
-        targetValue = item.progress,
-        animationSpec = tween(durationMillis = 120),
-        label = "heroTimerProgress",
+    val isFinished = item.phase == TimerPhase.FINISHED
+
+    val cardBg by animateColorAsState(
+        targetValue = if (isFinished) ClockWhite else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(220),
+        label = "timerCardBg",
     )
-    val ringColor by animateColorAsState(
-        targetValue = when (item.phase) {
-            TimerPhase.FINISHED -> SlowestCoral
-            TimerPhase.PAUSED -> TextSecondary
-            else -> ClockWhite
-        },
-        label = "heroTimerRingColor",
-    )
-    val cornerRadius by animateDpAsState(
-        targetValue = if (item.phase == TimerPhase.RUNNING) 24.dp else 44.dp,
-        animationSpec = tween(200),
-        label = "heroTimerPlayCorner",
-    )
-
-    val ringBlock: @Composable (Dp) -> Unit = { ringSize ->
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(ringSize),
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeWidth = 8.dp.toPx()
-                val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-                val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
-
-                drawArc(
-                    color = OutlineSubtle.copy(alpha = 0.72f),
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                )
-
-                drawArc(
-                    color = ringColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * animatedProgress,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                )
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                Text(
-                    text = item.label.ifBlank { s.timerAddLabel },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (item.label.isNotBlank()) ClockWhite.copy(alpha = 0.85f) else TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onEditLabel)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = formatRemainingTime(item.remainingMs),
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = if (item.remainingMs >= 3_600_000L) 34.sp else 46.sp,
-                    color = if (item.phase == TimerPhase.FINISHED) SlowestCoral else ClockWhite,
-                    style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
-                    modifier = Modifier.testTag("timer_readout_${item.id}"),
-                )
-                item.expectedEndEpochMs?.let { endEpoch ->
-                    val endFormatted = WorldCityCatalog.formatTime(
-                        epochMillis = endEpoch,
-                        tz = TimeZone.getDefault(),
-                        showSeconds = false,
-                    )
-                    Text(
-                        text = "${s.timerEndsAtPrefix} $endFormatted",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-            }
-        }
-    }
-
-    val controlsBlock: @Composable () -> Unit = {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (item.phase == TimerPhase.FINISHED) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = SlowestCoral.copy(alpha = 0.18f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 380.dp)
-                        .padding(bottom = 14.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            GoogleSymbolIcon(
-                                symbol = GoogleSymbols.NotificationsActive,
-                                contentDescription = null,
-                                tint = SlowestCoral,
-                                size = 22.dp,
-                            )
-                            Text(
-                                text = s.timerFinished,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = SlowestCoral,
-                            )
-                        }
-                        Button(
-                            onClick = onStopAlert,
-                            colors = ButtonDefaults.buttonColors(containerColor = SlowestCoral),
-                        ) {
-                            Text(s.timerStop)
-                        }
-                    }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    onClick = onReset,
-                    shape = CircleShape,
-                    color = SurfaceBlackVariant,
-                    modifier = Modifier
-                        .size(56.dp)
-                        .testTag("timer_reset_${item.id}"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        GoogleSymbolIcon(
-                            symbol = GoogleSymbols.RestartAlt,
-                            contentDescription = s.timerResetDesc,
-                            tint = ClockWhite,
-                            size = 24.dp,
-                        )
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        when (item.phase) {
-                            TimerPhase.RUNNING -> onPause()
-                            TimerPhase.FINISHED -> onStopAlert()
-                            else -> onResume()
-                        }
-                    },
-                    shape = RoundedCornerShape(cornerRadius),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (item.phase == TimerPhase.FINISHED) SlowestCoral else ClockWhite,
-                        contentColor = ClockBlack,
-                    ),
-                    modifier = Modifier
-                        .size(width = 96.dp, height = 68.dp)
-                        .testTag("timer_toggle_${item.id}"),
-                ) {
-                    GoogleSymbolIcon(
-                        symbol = when (item.phase) {
-                            TimerPhase.RUNNING -> GoogleSymbols.Pause
-                            TimerPhase.FINISHED -> GoogleSymbols.Stop
-                            else -> GoogleSymbols.PlayArrow
-                        },
-                        contentDescription = when (item.phase) {
-                            TimerPhase.RUNNING -> s.timerPause
-                            TimerPhase.FINISHED -> s.timerStop
-                            else -> s.timerResume
-                        },
-                        tint = ClockBlack,
-                        size = 32.dp,
-                    )
-                }
-
-                Surface(
-                    onClick = onAddOneMinute,
-                    shape = CircleShape,
-                    color = SurfaceBlackVariant,
-                    modifier = Modifier
-                        .size(56.dp)
-                        .testTag("timer_add_min_${item.id}"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = s.timerAddOneMin,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = ClockWhite,
-                        )
-                    }
-                }
-
-                Surface(
-                    onClick = onDelete,
-                    shape = CircleShape,
-                    color = SurfaceBlackVariant,
-                    modifier = Modifier
-                        .size(56.dp)
-                        .testTag("timer_delete_${item.id}"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        GoogleSymbolIcon(
-                            symbol = GoogleSymbols.Delete,
-                            contentDescription = s.timerDeleteDesc,
-                            tint = SlowestCoral,
-                            size = 22.dp,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (isWideLandscape) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                ringBlock(218.dp)
-            }
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                controlsBlock()
-            }
-        }
-    } else {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            ringBlock(254.dp)
-            Spacer(modifier = Modifier.height(24.dp))
-            controlsBlock()
-        }
-    }
-}
-
-@Composable
-private fun MultiTimerCard(
-    item: TimerItemState,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onReset: () -> Unit,
-    onAddOneMinute: () -> Unit,
-    onDelete: () -> Unit,
-    onEditLabel: () -> Unit,
-    onStopAlert: () -> Unit,
-) {
-    val s = LocalAppStrings.current
     val animatedProgress by animateFloatAsState(
         targetValue = item.progress,
         animationSpec = tween(durationMillis = 120),
@@ -839,24 +565,35 @@ private fun MultiTimerCard(
     )
     val ringColor by animateColorAsState(
         targetValue = when (item.phase) {
-            TimerPhase.FINISHED -> SlowestCoral
+            TimerPhase.FINISHED -> ClockBlack
             TimerPhase.PAUSED -> TextSecondary
             else -> ClockWhite
         },
         label = "cardTimerRingColor",
     )
+    val trackColor = if (isFinished) ClockBlack.copy(alpha = 0.25f) else OutlineSubtle.copy(alpha = 0.72f)
+    val primaryTextColor = if (isFinished) ClockBlack else ClockWhite
+    val secondaryTextColor = if (isFinished) ClockBlack.copy(alpha = 0.7f) else TextSecondary
+
     val cornerRadius by animateDpAsState(
-        targetValue = if (item.phase == TimerPhase.RUNNING) 18.dp else 32.dp,
+        targetValue = if (item.phase == TimerPhase.RUNNING) 20.dp else 32.dp,
         animationSpec = tween(180),
         label = "cardTimerPlayCorner",
     )
 
+    val displayTime = remember(item.remainingMs) { formatCompactRemaining(item.remainingMs) }
+    val digitsFontSize = when {
+        displayTime.length >= 8 -> 22.sp
+        ringDiameter >= 150.dp -> 32.sp
+        else -> 27.sp
+    }
+
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(28.dp),
+        color = cardBg,
         border = BorderStroke(
-            width = if (item.phase == TimerPhase.FINISHED) 1.dp else 0.5.dp,
-            color = if (item.phase == TimerPhase.FINISHED) SlowestCoral else OutlineSubtle.copy(alpha = 0.55f),
+            width = if (isFinished) 0.dp else 0.7.dp,
+            color = if (isFinished) ClockWhite else OutlineSubtle.copy(alpha = 0.65f),
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -865,36 +602,27 @@ private fun MultiTimerCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 18.dp),
         ) {
+            // Card top bar: editable label + circular '×' close button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Text(
+                    text = item.label.ifBlank { s.timerDefaultLabel(item.id) },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = primaryTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1f, fill = false)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(onClick = onEditLabel)
                         .padding(vertical = 4.dp, horizontal = 4.dp),
-                ) {
-                    GoogleSymbolIcon(
-                        symbol = GoogleSymbols.Label,
-                        contentDescription = null,
-                        tint = TextSecondary,
-                        size = 18.dp,
-                    )
-                    Text(
-                        text = item.label.ifBlank { s.timerDefaultLabel(item.id) },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ClockWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
 
                 IconButton(
                     onClick = onDelete,
@@ -902,25 +630,36 @@ private fun MultiTimerCard(
                         .size(48.dp)
                         .testTag("timer_delete_${item.id}"),
                 ) {
-                    GoogleSymbolIcon(
-                        symbol = GoogleSymbols.Close,
-                        contentDescription = s.timerDeleteDesc,
-                        tint = TextSecondary,
-                        size = 20.dp,
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isFinished) ClockBlack.copy(alpha = 0.14f) else SurfaceBlackVariant,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            GoogleSymbolIcon(
+                                symbol = GoogleSymbols.Close,
+                                contentDescription = s.timerDeleteDesc,
+                                tint = primaryTextColor,
+                                size = 18.dp,
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
+            // Main row: Circular timer ring on left + stacked [+1:00] / [Play/Pause/Stop] pills on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(88.dp),
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .size(ringDiameter),
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val strokeWidth = 5.5.dp.toPx()
@@ -928,7 +667,7 @@ private fun MultiTimerCard(
                         val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
 
                         drawArc(
-                            color = OutlineSubtle.copy(alpha = 0.7f),
+                            color = trackColor,
                             startAngle = 0f,
                             sweepAngle = 360f,
                             useCenter = false,
@@ -940,133 +679,132 @@ private fun MultiTimerCard(
                         drawArc(
                             color = ringColor,
                             startAngle = -90f,
-                            sweepAngle = 360f * animatedProgress,
+                            sweepAngle = if (isFinished) 360f else 360f * animatedProgress,
                             useCenter = false,
                             topLeft = topLeft,
                             size = arcSize,
                             style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
                         )
                     }
-                    Text(
-                        text = "${(item.progress * 100).toInt()}%",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary,
-                    )
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = displayTime,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = digitsFontSize,
+                            color = primaryTextColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.testTag("timer_readout_${item.id}"),
+                        )
+
+                        if (isFinished) {
+                            Text(
+                                text = s.timerFinished,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SlowestCoral,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        } else {
+                            // Reset arrow tucked inside bottom of ring (matching Google Clock)
+                            IconButton(
+                                onClick = onReset,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .testTag("timer_reset_${item.id}"),
+                            ) {
+                                GoogleSymbolIcon(
+                                    symbol = GoogleSymbols.RestartAlt,
+                                    contentDescription = s.timerResetDesc,
+                                    tint = secondaryTextColor,
+                                    size = 20.dp,
+                                )
+                            }
+                        }
+                    }
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = formatRemainingTime(item.remainingMs),
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = if (item.remainingMs >= 3_600_000L) 28.sp else 36.sp,
-                        color = if (item.phase == TimerPhase.FINISHED) SlowestCoral else ClockWhite,
-                        style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
-                        modifier = Modifier.testTag("timer_readout_${item.id}"),
-                    )
-                    if (item.phase == TimerPhase.FINISHED) {
-                        Text(
-                            text = s.timerFinished,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = SlowestCoral,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    } else {
-                        item.expectedEndEpochMs?.let { endEpoch ->
+                Column(
+                    modifier = Modifier
+                        .width(116.dp)
+                        .padding(end = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    item.expectedEndEpochMs?.let { endEpoch ->
+                        if (!isFinished) {
                             val endFormatted = WorldCityCatalog.formatTime(
                                 epochMillis = endEpoch,
                                 tz = TimeZone.getDefault(),
                                 showSeconds = false,
                             )
                             Text(
-                                text = "${s.timerEndsAtPrefix} $endFormatted",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(top = 2.dp),
+                                text = endFormatted,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = secondaryTextColor,
                             )
                         }
                     }
-                }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    onClick = onReset,
-                    shape = CircleShape,
-                    color = SurfaceBlackVariant,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("timer_reset_${item.id}"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        GoogleSymbolIcon(
-                            symbol = GoogleSymbols.RestartAlt,
-                            contentDescription = s.timerResetDesc,
-                            tint = ClockWhite,
-                            size = 20.dp,
-                        )
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        when (item.phase) {
-                            TimerPhase.RUNNING -> onPause()
-                            TimerPhase.FINISHED -> onStopAlert()
-                            else -> onResume()
-                        }
-                    },
-                    shape = RoundedCornerShape(cornerRadius),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (item.phase == TimerPhase.FINISHED) SlowestCoral else ClockWhite,
-                        contentColor = ClockBlack,
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("timer_toggle_${item.id}"),
-                ) {
-                    GoogleSymbolIcon(
-                        symbol = when (item.phase) {
-                            TimerPhase.RUNNING -> GoogleSymbols.Pause
-                            TimerPhase.FINISHED -> GoogleSymbols.Stop
-                            else -> GoogleSymbols.PlayArrow
-                        },
-                        contentDescription = when (item.phase) {
-                            TimerPhase.RUNNING -> s.timerPause
-                            TimerPhase.FINISHED -> s.timerStop
-                            else -> s.timerResume
-                        },
-                        tint = ClockBlack,
-                        size = 24.dp,
-                    )
-                }
-
-                Surface(
-                    onClick = onAddOneMinute,
-                    shape = CircleShape,
-                    color = SurfaceBlackVariant,
-                    modifier = Modifier
-                        .height(48.dp)
-                        .widthIn(min = 64.dp)
-                        .testTag("timer_add_min_${item.id}"),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                    Surface(
+                        onClick = onAddOneMinute,
+                        shape = CircleShape,
+                        color = if (isFinished) ClockBlack.copy(alpha = 0.14f) else SurfaceBlackVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("timer_add_min_${item.id}"),
                     ) {
-                        Text(
-                            text = s.timerAddOneMin,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = ClockWhite,
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = s.timerAddOneMin,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = primaryTextColor,
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            when (item.phase) {
+                                TimerPhase.RUNNING -> onPause()
+                                TimerPhase.FINISHED -> onStopAlert()
+                                else -> onResume()
+                            }
+                        },
+                        shape = RoundedCornerShape(cornerRadius),
+                        contentPadding = PaddingValues(0.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isFinished) SlowestCoral else ClockWhite,
+                            contentColor = if (isFinished) ClockWhite else ClockBlack,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .testTag("timer_toggle_${item.id}"),
+                    ) {
+                        GoogleSymbolIcon(
+                            symbol = when (item.phase) {
+                                TimerPhase.RUNNING -> GoogleSymbols.Pause
+                                TimerPhase.FINISHED -> GoogleSymbols.Stop
+                                else -> GoogleSymbols.PlayArrow
+                            },
+                            contentDescription = when (item.phase) {
+                                TimerPhase.RUNNING -> s.timerPause
+                                TimerPhase.FINISHED -> s.timerStop
+                                else -> s.timerResume
+                            },
+                            tint = if (isFinished) ClockWhite else ClockBlack,
+                            size = 26.dp,
                         )
                     }
                 }
@@ -1113,14 +851,14 @@ private fun TimerLabelDialog(
     )
 }
 
-private fun formatRemainingTime(remainingMs: Long): String {
+private fun formatCompactRemaining(remainingMs: Long): String {
     val totalSeconds = ((remainingMs + 999L) / 1000L).coerceAtLeast(0L)
     val hrs = (totalSeconds / 3600L).toInt()
     val mins = ((totalSeconds % 3600L) / 60L).toInt()
     val secs = (totalSeconds % 60L).toInt()
-    return if (hrs > 0) {
-        String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
-    } else {
-        String.format(Locale.US, "%02d:%02d", mins, secs)
+    return when {
+        hrs > 0 -> String.format(Locale.US, "%d:%02d:%02d", hrs, mins, secs)
+        mins > 0 -> String.format(Locale.US, "%d:%02d", mins, secs)
+        else -> String.format(Locale.US, "0:%02d", secs)
     }
 }

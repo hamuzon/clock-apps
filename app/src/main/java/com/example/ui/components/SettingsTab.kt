@@ -5,9 +5,13 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,28 +20,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +59,8 @@ import com.example.BuildConfig
 import com.example.alarm.AlarmScheduler
 import com.example.data.AppLanguage
 import com.example.data.ClockSettings
+import com.example.data.TimeSyncClient
+import com.example.data.TimeSyncSource
 import com.example.data.WorldCityCatalog
 import com.example.data.WorldClockDisplayMode
 import com.example.ui.LocalAppStrings
@@ -61,10 +68,11 @@ import com.example.ui.TimeSyncStatus
 import com.example.ui.theme.FastestGreen
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutlineSubtle
+import com.example.ui.theme.SlowestCoral
 import java.util.Locale
 import java.util.TimeZone
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsTab(
     settings: ClockSettings,
@@ -75,6 +83,8 @@ fun SettingsTab(
     onStopPreview: () -> Unit,
     onUpdateSettings: ((ClockSettings) -> ClockSettings) -> Unit,
     onSelectWorldDisplayMode: (WorldClockDisplayMode) -> Unit,
+    onSelectTimeSyncSource: (TimeSyncSource) -> Unit,
+    onSaveCustomNtpDomain: (String) -> Unit,
     onResyncNow: () -> Unit,
     onResetSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -84,6 +94,9 @@ fun SettingsTab(
     val canExactAlarm = AlarmScheduler.canScheduleExactAlarms(context)
     var showClockZoneSheet by remember { mutableStateOf(false) }
     var showDefaultSoundSheet by remember { mutableStateOf(false) }
+    var customDomainInput by remember(settings.customNtpDomain) {
+        mutableStateOf(settings.customNtpDomain)
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -575,7 +588,7 @@ fun SettingsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -585,6 +598,7 @@ fun SettingsTab(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
                             GoogleSymbolIcon(
                                 symbol = if (syncStatus.synced) GoogleSymbols.CheckCircle else GoogleSymbols.Sync,
@@ -601,13 +615,31 @@ fun SettingsTab(
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                 )
-                                val hostLabel = syncStatus.endpointUrl?.removePrefix("https://") ?: "api-time.hamusata.f5.si"
+                                val hostLabel = syncStatus.endpointUrl
+                                    ?.removePrefix("https://")
+                                    ?.removePrefix("http://")
+                                    ?: when (settings.timeSyncSource) {
+                                        TimeSyncSource.AUTO -> "api-time.hamusata.f5.si / hamuzon-jp.f5.si"
+                                        TimeSyncSource.HAMUSATA -> "api-time.hamusata.f5.si"
+                                        TimeSyncSource.HAMUZON_JP -> "api-time.hamuzon-jp.f5.si"
+                                        TimeSyncSource.CUSTOM_NTP -> settings.customNtpDomain.ifBlank { s.settingsCustomNtpPlaceholder }
+                                    }
                                 val endpointSummary = if (syncStatus.colo != null) "$hostLabel (${syncStatus.colo})" else hostLabel
                                 Text(
                                     text = endpointSummary,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                                if (!syncStatus.isSyncing && !syncStatus.synced && !syncStatus.errorMessage.isNullOrBlank()) {
+                                    Text(
+                                        text = "${s.settingsSyncFailedPrefix}: ${syncStatus.errorMessage}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SlowestCoral,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
                             }
                         }
 
@@ -637,6 +669,75 @@ fun SettingsTab(
                             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+
+                    HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.45f))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = s.settingsSyncSourceTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            TimeSyncSource.entries.forEach { source ->
+                                FilterChip(
+                                    selected = settings.timeSyncSource == source,
+                                    onClick = { onSelectTimeSyncSource(source) },
+                                    label = { Text(source.label(s.isEnglish)) },
+                                    modifier = Modifier.testTag("settings_sync_source_${source.id}"),
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = settings.timeSyncSource == TimeSyncSource.CUSTOM_NTP) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = customDomainInput,
+                                onValueChange = { customDomainInput = it },
+                                label = { Text(s.settingsCustomNtpLabel) },
+                                placeholder = { Text(s.settingsCustomNtpPlaceholder) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_custom_ntp_input"),
+                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                TimeSyncClient.suggestedExternalNtpDomains.forEach { domain ->
+                                    SuggestionChip(
+                                        onClick = {
+                                            customDomainInput = domain
+                                            onSaveCustomNtpDomain(domain)
+                                        },
+                                        label = { Text(domain) },
+                                    )
+                                }
+                            }
+
+                            Button(
+                                onClick = { onSaveCustomNtpDomain(customDomainInput) },
+                                enabled = customDomainInput.isNotBlank() && !syncStatus.isSyncing,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .align(Alignment.End)
+                                    .testTag("settings_custom_ntp_apply"),
+                            ) {
+                                Text(s.settingsCustomNtpApply)
+                            }
+                        }
                     }
 
                     FilledTonalButton(
