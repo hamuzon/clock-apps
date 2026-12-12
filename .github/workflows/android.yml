@@ -26,37 +26,79 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Generate signing key
+      - name: Restore signing key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
-          keytool -genkeypair \
-            -v \
-            -keystore "$RUNNER_TEMP/clock-release.jks" \
-            -storepass "clock-build-password" \
-            -keypass "clock-build-password" \
-            -alias upload \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Hamu Clock, OU=Android, O=Hamusata, L=Japan, ST=Aomori, C=JP"
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "SIGNING_KEY is not configured."
+            exit 1
+          fi
+
+          echo "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/clock-release.jks"
+          chmod 600 "$RUNNER_TEMP/clock-release.jks"
+
+          if [ ! -s "$RUNNER_TEMP/clock-release.jks" ]; then
+            echo "Signing key restoration failed."
+            exit 1
+          fi
 
       - name: Build Release APK
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/clock-release.jks
-          STORE_PASSWORD: clock-build-password
-          KEY_PASSWORD: clock-build-password
-          KEY_ALIAS: upload
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease
 
+      - name: Verify APK signature
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "APK not found."
+            exit 1
+          fi
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner not found."
+            exit 1
+          fi
+
+          "$APKSIGNER" verify "$APK"
+
+      - name: Get app version
+        id: version
+        run: |
+          VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          VERSION_CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts)
+
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
+            echo "Failed to get app version."
+            exit 1
+          fi
+
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+          echo "Version Name: $VERSION_NAME"
+          echo "Version Code: $VERSION_CODE"
+
       - name: Rename APK
         run: |
           mkdir -p release
-          cp app/build/outputs/apk/release/app-release.apk release/hamu-clock-v1.0.apk
+
+          cp app/build/outputs/apk/release/app-release.apk \
+            "release/hamu-clock-v${{ steps.version.outputs.name }}.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: hamu-clock-v1.0
-          path: release/hamu-clock-v1.0.apk
+          name: hamu-clock-v${{ steps.version.outputs.name }}
+          path: release/hamu-clock-v${{ steps.version.outputs.name }}.apk
           if-no-files-found: error
+          retention-days: 30
