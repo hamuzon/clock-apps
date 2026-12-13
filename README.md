@@ -46,7 +46,3 @@ CurrentVersion: '1.0'
 CurrentVersionCode: 1
 ```
 
-> **Note before submitting to `fdroiddata`**:
-> 1. Tag a release (e.g., `v1.0`) in your GitHub repository matching `versionName` and `versionCode` in `app/build.gradle.kts`.
-> 2. Verify that `Repo` and `SourceCode` point to the exact GitHub repository containing this Android project.
-> 3. Optionally add phone screenshots to `fastlane/metadata/android/ja-JP/images/phoneScreenshots/` and `en-US/images/phoneScreenshots/`.
