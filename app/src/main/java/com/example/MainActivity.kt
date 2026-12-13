@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.NavigationRail
@@ -229,7 +231,8 @@ fun ClockAppRoot(
 
     CompositionLocalProvider(LocalAppStrings provides appStrings) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 600.dp
+        // 横画面のスマホなど高さが足りないときはレールだと項目(設定など)が入りきらないため、下部バーに切り替える
+        val useNavRail = maxWidth >= 600.dp && maxHeight >= 560.dp
 
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
@@ -520,12 +523,13 @@ private fun ClockSideNavRail(
                 .widthIn(min = 88.dp)
                 .windowInsetsPadding(WindowInsets.navigationBars),
         ) {
-            Spacer(modifier = Modifier.weight(1f))
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            // 高さが足りない場合でも末尾の設定など全項目に届くようスクロール可能にする
+            LazyColumn(
+                modifier = Modifier.fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                destinations.forEach { dest ->
+                items(destinations, key = { it.route }) { dest ->
                     val selected = currentRoute == dest.route
                     val label = dest.labelSelector(strings)
                     NavigationRailItem(
@@ -559,7 +563,6 @@ private fun ClockSideNavRail(
                     )
                 }
             }
-            Spacer(modifier = Modifier.weight(1f))
         }
         VerticalDivider(color = OutlineSubtle, thickness = 0.5.dp)
     }

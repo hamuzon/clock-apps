@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -909,6 +911,8 @@ private fun GoogleClockTimePickerDialog(
         initialMinute = initialMinute,
         is24Hour = use24HourFormat,
     )
+    // 横画面（高さが足りない）ではダイヤルが入りきらず崩れるため、コンパクトな入力UIに切り替える
+    val useCompactHeightLayout = LocalConfiguration.current.screenHeightDp < 560
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -919,7 +923,10 @@ private fun GoogleClockTimePickerDialog(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                    .padding(
+                        horizontal = 20.dp,
+                        vertical = if (useCompactHeightLayout) 14.dp else 20.dp,
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -928,9 +935,16 @@ private fun GoogleClockTimePickerDialog(
                     color = TextSecondary,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 16.dp),
+                        .padding(bottom = if (useCompactHeightLayout) 8.dp else 16.dp),
                 )
-                TimePicker(state = timePickerState)
+                if (useCompactHeightLayout) {
+                    TimeInput(
+                        state = timePickerState,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                } else {
+                    TimePicker(state = timePickerState)
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
