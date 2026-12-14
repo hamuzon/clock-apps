@@ -1,0 +1,6 @@
+{
+  "name": "hamu-clock",
+  "description": "A precision digital & analog clock, world clock, timer, stopwatch, and alarm app inspired by clock.hamusata.f5.si.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
