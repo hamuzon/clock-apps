@@ -125,6 +125,11 @@ fun AlarmSoundPickerSheet(
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val isLandscapeSheet = maxWidth >= 560.dp
+            val listMaxHeight = if (constraints.hasBoundedHeight) {
+                (maxHeight * if (isLandscapeSheet) 0.68f else 0.58f).coerceIn(140.dp, 360.dp)
+            } else {
+                if (isLandscapeSheet) 260.dp else 360.dp
+            }
 
             if (isLandscapeSheet) {
                 Row(
@@ -179,7 +184,7 @@ fun AlarmSoundPickerSheet(
                         onDismiss = onDismiss,
                         modifier = Modifier
                             .weight(0.58f)
-                            .heightIn(min = 180.dp, max = 260.dp),
+                            .heightIn(min = 140.dp, max = listMaxHeight),
                     )
                 }
             } else {
@@ -230,7 +235,7 @@ fun AlarmSoundPickerSheet(
                         onDismiss = onDismiss,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 360.dp),
+                            .heightIn(max = listMaxHeight),
                     )
                 }
             }

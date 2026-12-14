@@ -89,11 +89,7 @@ fun OnlineClockTab(
     }
 
     val activeTimeZone = remember(settings.clockTimeZoneId) {
-        if (settings.clockTimeZoneId.isNotBlank()) {
-            TimeZone.getTimeZone(settings.clockTimeZoneId)
-        } else {
-            TimeZone.getDefault()
-        }
+        WorldCityCatalog.getTimeZone(settings.clockTimeZoneId)
     }
     val activeZoneInfo = remember(activeTimeZone.id) {
         WorldCityCatalog.findByZoneId(activeTimeZone.id)

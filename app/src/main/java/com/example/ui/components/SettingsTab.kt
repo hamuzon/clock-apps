@@ -20,12 +20,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +48,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,9 +59,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.BuildConfig
 import com.example.alarm.AlarmScheduler
 import com.example.data.AppLanguage
@@ -94,13 +102,31 @@ fun SettingsTab(
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
-    val canExactAlarm = AlarmScheduler.canScheduleExactAlarms(context)
-    val canFullScreenAlarm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.canUseFullScreenIntent()
-    } else {
-        true
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun checkFullScreenIntent(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.canUseFullScreenIntent()
+        } else {
+            true
+        }
     }
+
+    var canExactAlarm by remember { mutableStateOf(AlarmScheduler.canScheduleExactAlarms(context)) }
+    var canFullScreenAlarm by remember { mutableStateOf(checkFullScreenIntent()) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canExactAlarm = AlarmScheduler.canScheduleExactAlarms(context)
+                canFullScreenAlarm = checkFullScreenIntent()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     var showClockZoneSheet by remember { mutableStateOf(false) }
     var showDefaultSoundSheet by remember { mutableStateOf(false) }
     var customDomainInput by remember(settings.customNtpDomain) {
@@ -118,6 +144,7 @@ fun SettingsTab(
                 .fillMaxSize()
                 .widthIn(max = if (isWideLandscape) 1040.dp else 640.dp)
                 .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -514,11 +541,7 @@ private fun SettingsFormatSection(
 
                 HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.5f))
 
-                val activeClockTz = if (settings.clockTimeZoneId.isNotBlank()) {
-                    TimeZone.getTimeZone(settings.clockTimeZoneId)
-                } else {
-                    TimeZone.getDefault()
-                }
+                val activeClockTz = WorldCityCatalog.getTimeZone(settings.clockTimeZoneId)
                 val clockZoneSummary = if (settings.clockTimeZoneId.isBlank()) {
                     "${s.settingsClockTimezoneAutoPrefix}: ${activeClockTz.id})"
                 } else {
@@ -982,6 +1005,14 @@ private fun SettingsSyncSection(
                             label = { Text(s.settingsCustomNtpLabel) },
                             placeholder = { Text(s.settingsCustomNtpPlaceholder) },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    if (customDomainInput.isNotBlank() && !syncStatus.isSyncing) {
+                                        onSaveCustomNtpDomain(customDomainInput)
+                                    }
+                                },
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("settings_custom_ntp_input"),

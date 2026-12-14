@@ -5,6 +5,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 data class WorldCityInfo(
@@ -20,6 +21,20 @@ data class WorldCityInfo(
 }
 
 object WorldCityCatalog {
+    private val timeZoneCache = ConcurrentHashMap<String, TimeZone>()
+
+    fun getTimeZone(zoneId: String): TimeZone {
+        if (zoneId.isBlank()) return TimeZone.getDefault()
+        return timeZoneCache.getOrPut(zoneId) { TimeZone.getTimeZone(zoneId) }
+    }
+
+    private val shortDateFormatEn = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yy/MM/dd (E)", Locale.US)
+    }
+    private val shortDateFormatJa = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yy/MM/dd (E)", Locale.JAPAN)
+    }
+
     private val priorityZoneOrder = listOf(
         "Asia/Tokyo",
         "UTC",
@@ -229,13 +244,25 @@ object WorldCityCatalog {
         showSeconds: Boolean = true,
         use24Hour: Boolean = true,
     ): String {
-        val pattern = when {
-            use24Hour && showSeconds -> "HH:mm:ss"
-            use24Hour && !showSeconds -> "HH:mm"
-            !use24Hour && showSeconds -> "hh:mm:ss a"
-            else -> "hh:mm a"
+        val cal = Calendar.getInstance(tz).apply { timeInMillis = epochMillis }
+        val hour24 = cal.get(Calendar.HOUR_OF_DAY)
+        val minute = cal.get(Calendar.MINUTE)
+        val second = cal.get(Calendar.SECOND)
+        return if (use24Hour) {
+            if (showSeconds) {
+                String.format(Locale.US, "%02d:%02d:%02d", hour24, minute, second)
+            } else {
+                String.format(Locale.US, "%02d:%02d", hour24, minute)
+            }
+        } else {
+            val hour12 = (hour24 % 12).let { if (it == 0) 12 else it }
+            val amPm = if (hour24 < 12) "AM" else "PM"
+            if (showSeconds) {
+                String.format(Locale.US, "%02d:%02d:%02d %s", hour12, minute, second, amPm)
+            } else {
+                String.format(Locale.US, "%02d:%02d %s", hour12, minute, amPm)
+            }
         }
-        return SimpleDateFormat(pattern, Locale.US).apply { timeZone = tz }.format(Date(epochMillis))
     }
 
     fun formatShortDate(
@@ -243,7 +270,8 @@ object WorldCityCatalog {
         tz: TimeZone,
         isEnglish: Boolean = false,
     ): String {
-        val locale = if (isEnglish) Locale.US else Locale.JAPAN
-        return SimpleDateFormat("yy/MM/dd (E)", locale).apply { timeZone = tz }.format(Date(epochMillis))
+        val fmt = (if (isEnglish) shortDateFormatEn else shortDateFormatJa).get()!!
+        fmt.timeZone = tz
+        return fmt.format(Date(epochMillis))
     }
 }

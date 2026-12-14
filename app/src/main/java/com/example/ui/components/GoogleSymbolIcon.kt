@@ -72,6 +72,7 @@ object GoogleSymbols {
     const val VolumeOff = "\ue04f"
     const val Check = "\ue5ca"
     const val ArrowBack = "\ue5c4"
+    const val Keyboard = "\ue312"
 }
 
 @Composable

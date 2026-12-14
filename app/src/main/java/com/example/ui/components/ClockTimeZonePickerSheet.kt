@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -68,11 +69,17 @@ fun ClockTimeZonePickerSheet(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val isLandscapeSheet = maxWidth >= 560.dp
+            val listMaxHeight = if (constraints.hasBoundedHeight) {
+                (maxHeight * if (isLandscapeSheet) 0.65f else 0.50f).coerceIn(140.dp, 340.dp)
+            } else {
+                if (isLandscapeSheet) 260.dp else 320.dp
+            }
 
             if (isLandscapeSheet) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .imePadding()
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 18.dp),
@@ -121,7 +128,7 @@ fun ClockTimeZonePickerSheet(
 
                     Box(modifier = Modifier.weight(0.55f)) {
                         LazyColumn(
-                            modifier = Modifier.heightIn(min = 180.dp, max = 260.dp),
+                            modifier = Modifier.heightIn(min = 140.dp, max = listMaxHeight),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(filteredZones, key = { it.zoneId }) { zone ->
@@ -145,6 +152,7 @@ fun ClockTimeZonePickerSheet(
                         .fillMaxWidth()
                         .widthIn(max = 560.dp)
                         .align(Alignment.Center)
+                        .imePadding()
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 24.dp),
@@ -190,7 +198,7 @@ fun ClockTimeZonePickerSheet(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     LazyColumn(
-                        modifier = Modifier.heightIn(min = 180.dp, max = 320.dp),
+                        modifier = Modifier.heightIn(min = 140.dp, max = listMaxHeight),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(filteredZones, key = { it.zoneId }) { zone ->
@@ -289,7 +297,7 @@ private fun TimeZonePickerOptionRow(
     onClick: () -> Unit,
 ) {
     val s = LocalAppStrings.current
-    val tz = TimeZone.getTimeZone(zone.zoneId)
+    val tz = remember(zone.zoneId) { WorldCityCatalog.getTimeZone(zone.zoneId) }
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,

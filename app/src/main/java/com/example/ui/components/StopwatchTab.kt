@@ -62,7 +62,6 @@ import com.example.ui.LocalAppStrings
 import com.example.ui.StopwatchUiState
 import com.example.ui.theme.ClockBlack
 import com.example.ui.theme.ClockWhite
-import com.example.ui.theme.FastestGreen
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutlineSubtle
 import com.example.ui.theme.SlowestCoral
@@ -81,8 +80,6 @@ fun StopwatchTab(
     val s = LocalAppStrings.current
     val hasLaps = state.laps.isNotEmpty()
     val orderedLaps = remember(state.laps) { state.laps.asReversed() }
-    val minLapMs = if (state.laps.size >= 2) state.laps.minOf { it.lapDurationMs } else null
-    val maxLapMs = if (state.laps.size >= 2) state.laps.maxOf { it.lapDurationMs } else null
 
     BoxWithConstraints(
         modifier = modifier
@@ -134,8 +131,6 @@ fun StopwatchTab(
                         ) {
                             GoogleClockHorizontalLapCards(
                                 laps = orderedLaps,
-                                minLapMs = minLapMs,
-                                maxLapMs = maxLapMs,
                             )
                         }
                     }
@@ -198,8 +193,6 @@ fun StopwatchTab(
                     ) {
                         GoogleClockHorizontalLapCards(
                             laps = orderedLaps,
-                            minLapMs = minLapMs,
-                            maxLapMs = maxLapMs,
                         )
                     }
                 }
@@ -316,8 +309,6 @@ private fun GoogleClockFixedReadout(
 @Composable
 private fun GoogleClockHorizontalLapCards(
     laps: List<LapRecord>,
-    minLapMs: Long?,
-    maxLapMs: Long?,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -336,19 +327,12 @@ private fun GoogleClockHorizontalLapCards(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(laps, key = { it.lapNumber }) { lap ->
-            val isFastest = minLapMs != null && lap.lapDurationMs == minLapMs
-            val isSlowest = maxLapMs != null && lap.lapDurationMs == maxLapMs && minLapMs != maxLapMs
-
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
-                    width = if (isFastest || isSlowest) 1.dp else 0.8.dp,
-                    color = when {
-                        isFastest -> FastestGreen.copy(alpha = 0.65f)
-                        isSlowest -> SlowestCoral.copy(alpha = 0.65f)
-                        else -> OutlineSubtle.copy(alpha = 0.7f)
-                    },
+                    width = 0.8.dp,
+                    color = OutlineSubtle.copy(alpha = 0.7f),
                 ),
                 modifier = Modifier
                     .width(106.dp)
@@ -367,11 +351,7 @@ private fun GoogleClockHorizontalLapCards(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Medium,
                         style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                        color = when {
-                            isFastest -> FastestGreen
-                            isSlowest -> SlowestCoral
-                            else -> TextSecondary
-                        },
+                        color = TextSecondary,
                     )
                     Text(
                         text = formatStopwatchTime(lap.lapDurationMs),
@@ -383,11 +363,7 @@ private fun GoogleClockHorizontalLapCards(
                         ),
                         maxLines = 1,
                         softWrap = false,
-                        color = when {
-                            isFastest -> FastestGreen
-                            isSlowest -> SlowestCoral
-                            else -> ClockWhite
-                        },
+                        color = ClockWhite,
                     )
                     Text(
                         text = formatStopwatchTime(lap.totalElapsedMs),

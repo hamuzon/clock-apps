@@ -67,6 +67,7 @@ object AlarmNotificationHelper {
         snoozeActionIntent: PendingIntent? = null,
         fullScreenPendingIntent: PendingIntent? = null,
         ongoing: Boolean = false,
+        isEnglish: Boolean = Locale.getDefault().language == "en",
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -101,7 +102,6 @@ object AlarmNotificationHelper {
             builder.setFullScreenIntent(fullScreenPendingIntent, true)
         }
 
-        val isEnglish = Locale.getDefault().language == "en"
         if (stopActionIntent != null) {
             val stopLabel = if (isEnglish) "Stop" else "停止"
             builder.addAction(0, stopLabel, stopActionIntent)
@@ -165,7 +165,7 @@ object AlarmControllerActions {
     }
 
     fun stopTimerAlert(context: Context, notificationId: Int) {
-        ActiveAlarmRingController.stop()
+        ActiveTimerAlertController.requestStop(notificationId)
         AlarmNotificationHelper.cancelNotification(context.applicationContext, notificationId)
     }
 }

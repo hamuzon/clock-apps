@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,7 +70,7 @@ fun WorldClockTab(
     modifier: Modifier = Modifier,
 ) {
     val s = LocalAppStrings.current
-    val localTz = TimeZone.getDefault()
+    val localTz = remember { TimeZone.getDefault() }
     var showAddSheet by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
@@ -263,11 +264,17 @@ fun WorldClockTab(
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val isLandscapeSheet = maxWidth >= 560.dp
+                val listMaxHeight = if (constraints.hasBoundedHeight) {
+                    (maxHeight * if (isLandscapeSheet) 0.65f else 0.55f).coerceIn(140.dp, 360.dp)
+                } else {
+                    if (isLandscapeSheet) 260.dp else 360.dp
+                }
 
                 if (isLandscapeSheet) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .imePadding()
                             .navigationBarsPadding()
                             .padding(horizontal = 20.dp)
                             .padding(bottom = 18.dp),
@@ -308,7 +315,7 @@ fun WorldClockTab(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(200.dp),
+                                        .height(180.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -319,7 +326,7 @@ fun WorldClockTab(
                                 }
                             } else {
                                 LazyColumn(
-                                    modifier = Modifier.heightIn(min = 180.dp, max = 260.dp),
+                                    modifier = Modifier.heightIn(min = 140.dp, max = listMaxHeight),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     items(filteredCities, key = { it.zoneId }) { city ->
@@ -343,6 +350,7 @@ fun WorldClockTab(
                             .fillMaxWidth()
                             .widthIn(max = 560.dp)
                             .align(Alignment.Center)
+                            .imePadding()
                             .navigationBarsPadding()
                             .padding(horizontal = 20.dp)
                             .padding(bottom = 24.dp),
@@ -376,7 +384,7 @@ fun WorldClockTab(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(200.dp),
+                                    .height(180.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -387,7 +395,7 @@ fun WorldClockTab(
                             }
                         } else {
                             LazyColumn(
-                                modifier = Modifier.heightIn(min = 180.dp, max = 360.dp),
+                                modifier = Modifier.heightIn(min = 140.dp, max = listMaxHeight),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(filteredCities, key = { it.zoneId }) { city ->
@@ -420,25 +428,31 @@ private fun WorldCityCard(
     onRemoveCity: (String) -> Unit,
 ) {
     val s = LocalAppStrings.current
-    val info = WorldCityCatalog.findByZoneId(zoneId)
-    val tz = TimeZone.getTimeZone(zoneId)
-    val isDay = WorldCityCatalog.isDaytime(tz, nowMillis)
+    val info = remember(zoneId) { WorldCityCatalog.findByZoneId(zoneId) }
+    val tz = remember(zoneId) { WorldCityCatalog.getTimeZone(zoneId) }
+    val minuteBucket = nowMillis / 60_000L
+    val isDay = remember(zoneId, minuteBucket) {
+        WorldCityCatalog.isDaytime(tz, nowMillis)
+    }
     val timeText = WorldCityCatalog.formatTime(
         epochMillis = nowMillis,
         tz = tz,
         showSeconds = true,
         use24Hour = use24HourFormat,
     )
-    val dateText = WorldCityCatalog.formatShortDate(nowMillis, tz, isEnglish = s.isEnglish)
-    val diffLabel = WorldCityCatalog.formatDiffFromLocal(tz, localTz, nowMillis, isEnglish = s.isEnglish)
-    val utcOffset = WorldCityCatalog.formatUtcOffset(tz, nowMillis)
-    val abbr = WorldCityCatalog.formatZoneAbbreviation(tz, nowMillis)
-    val dstLabel = if (WorldCityCatalog.isDaylightSavingActive(tz, nowMillis)) " • DST" else ""
-
-    val subtitleText = when (displayMode) {
-        WorldClockDisplayMode.DATE -> "${info.displayCountry(s.isEnglish)} • $abbr • $utcOffset$dstLabel"
-        WorldClockDisplayMode.DATE_AND_DIFF -> "$diffLabel • $abbr • $utcOffset$dstLabel"
-        WorldClockDisplayMode.TIME_ONLY -> "$abbr • $utcOffset$dstLabel"
+    val dateText = remember(zoneId, minuteBucket, s.isEnglish) {
+        WorldCityCatalog.formatShortDate(nowMillis, tz, isEnglish = s.isEnglish)
+    }
+    val subtitleText = remember(zoneId, localTz.id, minuteBucket, displayMode, s.isEnglish) {
+        val diffLabel = WorldCityCatalog.formatDiffFromLocal(tz, localTz, nowMillis, isEnglish = s.isEnglish)
+        val utcOffset = WorldCityCatalog.formatUtcOffset(tz, nowMillis)
+        val abbr = WorldCityCatalog.formatZoneAbbreviation(tz, nowMillis)
+        val dstLabel = if (WorldCityCatalog.isDaylightSavingActive(tz, nowMillis)) " • DST" else ""
+        when (displayMode) {
+            WorldClockDisplayMode.DATE -> "${info.displayCountry(s.isEnglish)} • $abbr • $utcOffset$dstLabel"
+            WorldClockDisplayMode.DATE_AND_DIFF -> "$diffLabel • $abbr • $utcOffset$dstLabel"
+            WorldClockDisplayMode.TIME_ONLY -> "$abbr • $utcOffset$dstLabel"
+        }
     }
 
     Surface(
@@ -536,7 +550,7 @@ private fun WorldCityPickerRow(
     onSelect: () -> Unit,
 ) {
     val s = LocalAppStrings.current
-    val tz = TimeZone.getTimeZone(city.zoneId)
+    val tz = remember(city.zoneId) { WorldCityCatalog.getTimeZone(city.zoneId) }
     val cityTime = WorldCityCatalog.formatTime(
         epochMillis = nowMillis,
         tz = tz,

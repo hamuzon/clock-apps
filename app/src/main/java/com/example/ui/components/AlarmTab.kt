@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -31,12 +32,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -47,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -63,9 +68,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -123,16 +131,11 @@ fun AlarmTab(
         AlarmScheduler.formatTimeUntilNextAlarm(alarms, nowMillis, isEnglish = s.isEnglish)
     }
 
-    var useCompactTimePicker by remember { mutableStateOf(false) }
-    var useLandscapeTimeDialog by remember { mutableStateOf(false) }
-
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
         val isWideLandscape = maxWidth >= 500.dp && maxWidth > maxHeight
-        useCompactTimePicker = maxHeight < 560.dp
-        useLandscapeTimeDialog = isWideLandscape
 
         Box(
             modifier = Modifier
@@ -352,8 +355,6 @@ fun AlarmTab(
             initialHour = target.hour,
             initialMinute = target.minute,
             use24HourFormat = use24HourFormat,
-            useCompactHeightLayout = useCompactTimePicker,
-            useLandscapeLayout = useLandscapeTimeDialog,
             onDismiss = { timePickerTarget = null },
             onConfirm = { hour, minute ->
                 if (timePickerIsDraftEdit) {
@@ -1084,8 +1085,6 @@ private fun GoogleClockTimePickerDialog(
     initialHour: Int,
     initialMinute: Int,
     use24HourFormat: Boolean,
-    useCompactHeightLayout: Boolean,
-    useLandscapeLayout: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (hour: Int, minute: Int) -> Unit,
 ) {
@@ -1095,105 +1094,140 @@ private fun GoogleClockTimePickerDialog(
         initialMinute = initialMinute,
         is24Hour = use24HourFormat,
     )
+    var useDialMode by remember { mutableStateOf(true) }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, OutlineSubtle.copy(alpha = 0.6f)),
+        BoxWithConstraints(
             modifier = Modifier
-                .padding(horizontal = 24.dp, vertical = 12.dp)
-                .widthIn(max = if (useLandscapeLayout) 560.dp else 400.dp),
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            if (useLandscapeLayout) {
-                Row(
-                    modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp, vertical = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (useCompactHeightLayout) {
-                            TimeInput(state = timePickerState)
-                        } else {
-                            TimePicker(state = timePickerState)
-                        }
-                    }
+            val isLandscapeDialog = maxWidth > maxHeight && maxWidth >= 520.dp
+            val isShortLandscape = isLandscapeDialog && maxHeight < 410.dp
+            val maxDialogWidth = if (isLandscapeDialog && useDialMode) 640.dp else 420.dp
 
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        horizontalAlignment = Alignment.End,
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = ClockWhite,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Button(
-                            onClick = { onConfirm(timePickerState.hour, timePickerState.minute) },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ClockWhite,
-                                contentColor = ClockBlack,
-                            ),
-                            modifier = Modifier.testTag("alarm_time_picker_confirm"),
-                        ) {
-                            Text(
-                                text = s.alarmSave,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 8.dp),
-                            )
-                        }
-                        TextButton(onClick = onDismiss) {
-                            Text(s.alarmCancel)
-                        }
-                    }
-                }
-            } else {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, OutlineSubtle.copy(alpha = 0.6f)),
+                modifier = Modifier.widthIn(max = maxDialogWidth),
+            ) {
                 Column(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
                         .padding(
-                            horizontal = 20.dp,
-                            vertical = if (useCompactHeightLayout) 14.dp else 20.dp,
+                            horizontal = if (isLandscapeDialog) 20.dp else 20.dp,
+                            vertical = if (isShortLandscape) 10.dp else 18.dp,
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextSecondary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = if (useCompactHeightLayout) 8.dp else 16.dp),
-                    )
-                    if (useCompactHeightLayout) {
+                    if (!isShortLandscape || !useDialMode) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextSecondary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = if (isLandscapeDialog) 10.dp else 14.dp),
+                        )
+                    }
+
+                    if (useDialMode) {
+                        TimePicker(
+                            state = timePickerState,
+                            layoutType = if (isLandscapeDialog) {
+                                TimePickerLayoutType.Horizontal
+                            } else {
+                                TimePickerLayoutType.Vertical
+                            },
+                        )
+                    } else {
                         TimeInput(
                             state = timePickerState,
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
-                    } else {
-                        TimePicker(state = timePickerState)
                     }
+
+                    Spacer(modifier = Modifier.height(if (isShortLandscape) 6.dp else 10.dp))
+
+                    val toggleDesc = if (useDialMode) s.alarmPickerSwitchToInput else s.alarmPickerSwitchToDial
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.End,
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        TextButton(onClick = onDismiss) {
-                            Text(s.alarmCancel)
-                        }
-                        TextButton(
-                            onClick = { onConfirm(timePickerState.hour, timePickerState.minute) },
-                            modifier = Modifier.testTag("alarm_time_picker_confirm"),
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(s.alarmSave)
+                            FilledTonalButton(
+                                onClick = { useDialMode = !useDialMode },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = SurfaceBlackVariant,
+                                    contentColor = ClockWhite,
+                                ),
+                                modifier = Modifier
+                                    .semantics { contentDescription = toggleDesc }
+                                    .testTag("alarm_time_picker_mode_toggle"),
+                            ) {
+                                GoogleSymbolIcon(
+                                    symbol = if (useDialMode) GoogleSymbols.Keyboard else GoogleSymbols.Schedule,
+                                    contentDescription = null,
+                                    tint = ClockWhite,
+                                    size = 18.dp,
+                                )
+                                Text(
+                                    text = if (useDialMode) s.alarmPickerInputMode else s.alarmPickerDialMode,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
+
+                            if (isShortLandscape && useDialMode) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            TextButton(onClick = onDismiss) {
+                                Text(s.alarmCancel)
+                            }
+                            Button(
+                                onClick = { onConfirm(timePickerState.hour, timePickerState.minute) },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ClockWhite,
+                                    contentColor = ClockBlack,
+                                ),
+                                modifier = Modifier.testTag("alarm_time_picker_confirm"),
+                            ) {
+                                Text(
+                                    text = s.alarmSave,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1219,6 +1253,8 @@ private fun AlarmLabelDialog(
                 onValueChange = { text = it },
                 placeholder = { Text(s.alarmLabelPlaceholder) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onSave(text) }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("alarm_label_input"),
