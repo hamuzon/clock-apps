@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -53,13 +55,15 @@ jobs:
         id: version
         run: |
           VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          VERSION_CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts)
 
-          if [ -z "$VERSION_NAME" ]; then
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
             echo "Failed to get app version."
             exit 1
           fi
 
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Rename APK
         run: |
@@ -73,3 +77,27 @@ jobs:
           name: hamu-clock-v${{ steps.version.outputs.name }}
           path: release/hamu-clock-v${{ steps.version.outputs.name }}.apk
           if-no-files-found: error
+
+      - name: Create or update GitHub Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.version.outputs.name }}"
+          CODE="${{ steps.version.outputs.code }}"
+          APK="release/hamu-clock-v${{ steps.version.outputs.name }}.apk"
+          NOTES_FILE="fastlane/metadata/android/ja-JP/changelogs/${CODE}.txt"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          elif [ -f "$NOTES_FILE" ]; then
+            gh release create "$TAG" "$APK" \
+              --title "hamu-clock $TAG" \
+              --notes-file "$NOTES_FILE" \
+              --target "${{ github.sha }}"
+          else
+            gh release create "$TAG" "$APK" \
+              --title "hamu-clock $TAG" \
+              --notes "Release $TAG (versionCode $CODE)" \
+              --target "${{ github.sha }}"
+          fi

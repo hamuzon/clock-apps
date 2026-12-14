@@ -5,7 +5,7 @@ Features:
 • Automatic Desk Clock Mode: Rotating to landscape on the Clock screen automatically hides system bars, keeps the screen awake, and applies subtle OLED pixel shifting.
 • World Clock: Track multiple global timezones with live dates, UTC offsets, local time differences, day/night icons, and selectable display modes (Date, Date + Diff, Time Only).
 • Timer: Circular countdown ring with quick presets, custom hour/minute/second steppers, and sound/vibration/notification alerts.
-• Stopwatch: High-precision centisecond stopwatch with lap recording and fastest/slowest lap highlights.
-• Alarm: Local persistent alarms with weekday repeat schedules, labels, sound/vibration toggles, and ringtone preview.
+• Stopwatch: High-precision centisecond stopwatch with horizontal lap split cards.
+• Alarm: Local persistent alarms with dial and keyboard time picker modes, weekday repeat schedules, labels, sound/vibration toggles, and ringtone preview.
 
 No ads, no analytics, and 100% open source under the MIT License.
