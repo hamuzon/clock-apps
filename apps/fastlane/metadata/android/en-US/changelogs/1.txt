@@ -1,4 +1,0 @@
-• Initial release (v1.0)
-• Automatic time sync via api-time.hamusata.f5.si and api-time.hamuzon-jp.f5.si
-• Automatic landscape Desk Clock Mode
-• Added World Clock, Timer, Stopwatch, and Alarm tabs

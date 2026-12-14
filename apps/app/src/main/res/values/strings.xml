@@ -1,9 +1,0 @@
-<resources>
-    <string name="app_name">hamu-clock</string>
-    <string name="nav_clock">時計</string>
-    <string name="nav_world">世界</string>
-    <string name="nav_timer">タイマー</string>
-    <string name="nav_stopwatch">ストップウォッチ</string>
-    <string name="nav_alarm">アラーム</string>
-    <string name="nav_settings">設定</string>
-</resources>
