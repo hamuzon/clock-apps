@@ -1,0 +1,75 @@
+name: Android APK Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Generate signing key
+        run: |
+          keytool -genkeypair \
+            -v \
+            -keystore "$RUNNER_TEMP/clock-release.jks" \
+            -storepass "clock-build-password" \
+            -keypass "clock-build-password" \
+            -alias upload \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Hamu Clock, OU=Android, O=Hamusata, L=Japan, ST=Aomori, C=JP"
+
+      - name: Build Release APK
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/clock-release.jks
+          STORE_PASSWORD: clock-build-password
+          KEY_PASSWORD: clock-build-password
+          KEY_ALIAS: upload
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Get app version
+        id: version
+        run: |
+          VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+
+          if [ -z "$VERSION_NAME" ]; then
+            echo "Failed to get app version."
+            exit 1
+          fi
+
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Rename APK
+        run: |
+          mkdir -p release
+          cp app/build/outputs/apk/release/app-release.apk \
+            "release/hamu-clock-v${{ steps.version.outputs.name }}.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: hamu-clock-v${{ steps.version.outputs.name }}
+          path: release/hamu-clock-v${{ steps.version.outputs.name }}.apk
+          if-no-files-found: error
