@@ -10,7 +10,3 @@ Android clock application inspired by [`hamuzon/clock-app`](https://github.com/h
 - **Timer (タイマー)**: Countdown ring with presets, custom hour/minute/second steppers, `+1 min`, and sound/vibration/notification alerts.
 - **Stopwatch (計測)**: High-precision centisecond elapsed time (`MM:SS.cc`) and horizontal lap split cards.
 - **Alarm (アラーム)**: Persistent local alarms with weekday repeat schedules, dial/keyboard time picker switcher in portrait & landscape, labels, sound/vibration toggles, and ringtone preview.
-
-## F-Droid Preparation
-
-This repository includes F-Droid-ready Fastlane metadata under `fastlane/metadata/android/` (`ja-JP` and `en-US`), an OSI-approved `LICENSE` (MIT), and `dependenciesInfo.includeInApk = false` in `app/build.gradle.kts`.

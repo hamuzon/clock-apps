@@ -26,8 +26,8 @@ android {
     applicationId = "si.f5.hamusata.clock"
     minSdk = 24
     targetSdk = 36
-    versionCode = 16
-    versionName = "1.1.0"
+    versionCode = 17
+    versionName = "17.0"
     buildConfigField("String", "APP_VERSION_NAME", "\"$pinnedAppVersionName\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
