@@ -9,8 +9,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -96,143 +99,287 @@ fun AlarmRingingScreen(
         isEnglish = s.isEnglish,
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(ClockBlack)
             .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 28.dp),
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 440.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 18.dp),
+        val isLandscape = maxWidth >= 500.dp && maxWidth > maxHeight
+
+        if (isLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 860.dp),
+                horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = SlowestCoral.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, SlowestCoral.copy(alpha = 0.45f)),
+                Column(
                     modifier = Modifier
-                        .size(84.dp)
-                        .scale(pulseScale),
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        GoogleSymbolIcon(
-                            symbol = GoogleSymbols.Alarm,
-                            contentDescription = s.alarmRingingTitle,
-                            tint = SlowestCoral,
-                            size = 38.dp,
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = SlowestCoral.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, SlowestCoral.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .size(62.dp)
+                                .scale(pulseScale),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                GoogleSymbolIcon(
+                                    symbol = GoogleSymbols.Alarm,
+                                    contentDescription = s.alarmRingingTitle,
+                                    tint = SlowestCoral,
+                                    size = 30.dp,
+                                )
+                            }
+                        }
+
+                        if (alarm.isSnooze) {
+                            Surface(
+                                shape = CircleShape,
+                                color = SurfaceBlackVariant,
+                                border = BorderStroke(0.8.dp, OutlineSubtle),
+                            ) {
+                                Text(
+                                    text = s.alarmRingingSnoozedBadge,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ClockWhite,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
                     }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = timeText,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 56.sp,
+                        color = ClockWhite,
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = dateText,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = alarm.label.ifBlank { s.alarmRingingTitle },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ClockWhite,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
                 }
 
-                if (alarm.isSnooze) {
-                    Spacer(modifier = Modifier.height(14.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(0.85f)
+                        .widthIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Button(
+                        onClick = onStop,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SlowestCoral,
+                            contentColor = ClockWhite,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(72.dp)
+                            .testTag("ringing_alarm_stop_button"),
+                    ) {
+                        GoogleSymbolIcon(
+                            symbol = GoogleSymbols.Stop,
+                            contentDescription = null,
+                            tint = ClockWhite,
+                            size = 28.dp,
+                        )
+                        Text(
+                            text = s.alarmRingingStop,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 10.dp),
+                        )
+                    }
+
                     Surface(
+                        onClick = onSnooze,
                         shape = CircleShape,
                         color = SurfaceBlackVariant,
                         border = BorderStroke(0.8.dp, OutlineSubtle),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(58.dp)
+                            .testTag("ringing_alarm_snooze_button"),
                     ) {
-                        Text(
-                            text = s.alarmRingingSnoozedBadge,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = ClockWhite,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = s.alarmRingingSnooze,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = ClockWhite,
+                            )
+                        }
                     }
                 }
             }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = timeText,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 68.sp,
-                    color = ClockWhite,
-                    maxLines = 1,
-                    softWrap = false,
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = dateText,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(18.dp))
-                Text(
-                    text = alarm.label.ifBlank { s.alarmRingingTitle },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ClockWhite,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-            }
-
+        } else {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .fillMaxSize()
+                    .widthIn(max = 440.dp)
+                    .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Button(
-                    onClick = onStop,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SlowestCoral,
-                        contentColor = ClockWhite,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(76.dp)
-                        .testTag("ringing_alarm_stop_button"),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(top = 18.dp),
                 ) {
-                    GoogleSymbolIcon(
-                        symbol = GoogleSymbols.Stop,
-                        contentDescription = null,
-                        tint = ClockWhite,
-                        size = 28.dp,
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = SlowestCoral.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, SlowestCoral.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .size(84.dp)
+                            .scale(pulseScale),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            GoogleSymbolIcon(
+                                symbol = GoogleSymbols.Alarm,
+                                contentDescription = s.alarmRingingTitle,
+                                tint = SlowestCoral,
+                                size = 38.dp,
+                            )
+                        }
+                    }
+
+                    if (alarm.isSnooze) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = SurfaceBlackVariant,
+                            border = BorderStroke(0.8.dp, OutlineSubtle),
+                        ) {
+                            Text(
+                                text = s.alarmRingingSnoozedBadge,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ClockWhite,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
-                        text = s.alarmRingingStop,
-                        style = MaterialTheme.typography.titleLarge,
+                        text = timeText,
+                        fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 10.dp),
+                        fontSize = 68.sp,
+                        color = ClockWhite,
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = dateText,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Text(
+                        text = alarm.label.ifBlank { s.alarmRingingTitle },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ClockWhite,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                     )
                 }
 
-                Surface(
-                    onClick = onSnooze,
-                    shape = CircleShape,
-                    color = SurfaceBlackVariant,
-                    border = BorderStroke(0.8.dp, OutlineSubtle),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp)
-                        .testTag("ringing_alarm_snooze_button"),
+                        .padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = s.alarmRingingSnooze,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = ClockWhite,
+                    Button(
+                        onClick = onStop,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SlowestCoral,
+                            contentColor = ClockWhite,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(76.dp)
+                            .testTag("ringing_alarm_stop_button"),
+                    ) {
+                        GoogleSymbolIcon(
+                            symbol = GoogleSymbols.Stop,
+                            contentDescription = null,
+                            tint = ClockWhite,
+                            size = 28.dp,
                         )
+                        Text(
+                            text = s.alarmRingingStop,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 10.dp),
+                        )
+                    }
+
+                    Surface(
+                        onClick = onSnooze,
+                        shape = CircleShape,
+                        color = SurfaceBlackVariant,
+                        border = BorderStroke(0.8.dp, OutlineSubtle),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(60.dp)
+                            .testTag("ringing_alarm_snooze_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = s.alarmRingingSnooze,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = ClockWhite,
+                            )
+                        }
                     }
                 }
             }

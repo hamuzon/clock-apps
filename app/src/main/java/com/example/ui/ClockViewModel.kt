@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.alarm.ActiveAlarmRingController
+import com.example.alarm.ActiveTimerAlertController
 import com.example.alarm.AlarmNotificationHelper
 import com.example.alarm.AlarmReceiver
 import com.example.alarm.AlarmScheduler
@@ -158,8 +159,20 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             while (isActive) {
-                _nowMillis.value = currentEpochMillis()
-                delay(200L)
+                val now = currentEpochMillis()
+                _nowMillis.value = now
+                val millisToNextSecond = 1000L - (now % 1000L)
+                delay(millisToNextSecond.coerceIn(16L, 1000L))
+            }
+        }
+        viewModelScope.launch {
+            ActiveTimerAlertController.stopRequests.collect { notificationId ->
+                val timerId = notificationId - 9000
+                if (timerId > 0) {
+                    stopTimerAlert(timerId)
+                } else {
+                    soundPlayer.stopAlert()
+                }
             }
         }
         viewModelScope.launch {
@@ -602,6 +615,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
             title = title,
             body = if (isEnglish) "Your timer has completed." else "設定した時間が経過しました。",
             stopActionIntent = stopPendingIntent,
+            isEnglish = isEnglish,
         )
     }
 

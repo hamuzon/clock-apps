@@ -30,22 +30,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -231,8 +233,7 @@ fun ClockAppRoot(
 
     CompositionLocalProvider(LocalAppStrings provides appStrings) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // 横画面のスマホなど高さが足りないときはレールだと項目(設定など)が入りきらないため、下部バーに切り替える
-        val useNavRail = maxWidth >= 600.dp && maxHeight >= 560.dp
+        val useNavRail = (maxWidth > maxHeight && maxWidth >= 500.dp) || maxWidth >= 600.dp
 
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
@@ -258,6 +259,7 @@ fun ClockAppRoot(
                             destinations = destinations,
                             currentRoute = currentRoute,
                             onNavigate = navigateToTab,
+                            applySafeDrawingInsets = false,
                         )
                     }
 
@@ -407,6 +409,7 @@ fun ClockAppRoot(
                         destinations = destinations,
                         currentRoute = currentRoute,
                         onNavigate = navigateToTab,
+                        applySafeDrawingInsets = true,
                     )
                 }
             }
@@ -513,57 +516,89 @@ private fun ClockSideNavRail(
     destinations: List<ClockTabDestination>,
     currentRoute: String,
     onNavigate: (String) -> Unit,
+    applySafeDrawingInsets: Boolean,
 ) {
     val strings = LocalAppStrings.current
-    Row(modifier = Modifier.fillMaxHeight()) {
-        NavigationRail(
-            containerColor = ClockBlack.copy(alpha = 0.94f),
-            modifier = Modifier
-                .fillMaxHeight()
-                .widthIn(min = 88.dp)
-                .windowInsetsPadding(WindowInsets.navigationBars),
-        ) {
-            // 高さが足りない場合でも末尾の設定など全項目に届くようスクロール可能にする
-            LazyColumn(
-                modifier = Modifier.fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
+    Surface(
+        color = ClockBlack.copy(alpha = 0.96f),
+        modifier = Modifier.fillMaxHeight(),
+    ) {
+        Row(modifier = Modifier.fillMaxHeight()) {
+            val insetModifier = if (applySafeDrawingInsets) {
+                Modifier.windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+                )
+            } else {
+                Modifier
+            }
+            BoxWithConstraints(
+                modifier = insetModifier
+                    .fillMaxHeight()
+                    .width(78.dp),
             ) {
-                items(destinations, key = { it.route }) { dest ->
-                    val selected = currentRoute == dest.route
-                    val label = dest.labelSelector(strings)
-                    NavigationRailItem(
-                        selected = selected,
-                        onClick = { onNavigate(dest.route) },
-                        icon = {
-                            GoogleSymbolIcon(
-                                symbol = if (selected) dest.selectedSymbol else dest.unselectedSymbol,
-                                contentDescription = label,
-                                size = 22.dp,
-                            )
-                        },
-                        label = {
+                val isCompactHeight = maxHeight < 460.dp
+                val verticalPadding = if (isCompactHeight) 6.dp else 12.dp
+                val itemSpacing = if (isCompactHeight) 2.dp else 6.dp
+                val minItemHeight = if (isCompactHeight) 48.dp else 56.dp
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = verticalPadding, horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(itemSpacing, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    destinations.forEach { dest ->
+                        val selected = currentRoute == dest.route
+                        val label = dest.labelSelector(strings)
+                        val interactionSource = remember { MutableInteractionSource() }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(minItemHeight)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = ripple(bounded = true, color = ClockWhite),
+                                    role = Role.Tab,
+                                    onClick = { onNavigate(dest.route) },
+                                )
+                                .testTag("rail_tab_${dest.route}"),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(width = 48.dp, height = if (isCompactHeight) 26.dp else 30.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) Color(0xFF1F1F23) else Color.Transparent),
+                            ) {
+                                GoogleSymbolIcon(
+                                    symbol = if (selected) dest.selectedSymbol else dest.unselectedSymbol,
+                                    contentDescription = label,
+                                    tint = if (selected) ClockWhite else TextSecondary,
+                                    size = if (isCompactHeight) 20.dp else 22.dp,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = label,
-                                fontSize = if (label.length >= 7) 9.sp else 10.sp,
-                                letterSpacing = (-0.2).sp,
+                                color = if (selected) ClockWhite else TextSecondary,
+                                fontSize = if (label.length >= 7) 8.5.sp else 9.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                letterSpacing = (-0.25).sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        },
-                        colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = ClockWhite,
-                            selectedTextColor = ClockWhite,
-                            indicatorColor = Color(0xFF1F1F23),
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary,
-                        ),
-                        modifier = Modifier.testTag("rail_tab_${dest.route}"),
-                    )
+                        }
+                    }
                 }
             }
+            VerticalDivider(color = OutlineSubtle, thickness = 0.5.dp)
         }
-        VerticalDivider(color = OutlineSubtle, thickness = 0.5.dp)
     }
 }

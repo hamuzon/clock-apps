@@ -34,7 +34,7 @@ Repo: https://github.com/hamuzon/clock-apps.git
 
 Builds:
   - versionName: '1.1.0'
-    versionCode: 2
+    versionCode: 14
     commit: v1.1.0
     subdir: app
     gradle:
@@ -43,6 +43,6 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
 CurrentVersion: '1.1.0'
-CurrentVersionCode: 2
+CurrentVersionCode: 14
 ```
 

@@ -11,8 +11,11 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class AlarmSoundOption(
@@ -210,5 +213,14 @@ object ActiveAlarmRingController {
         activePlayer?.stopAlert()
         activePlayer = null
         _ringingAlarm.value = null
+    }
+}
+
+object ActiveTimerAlertController {
+    private val _stopRequests = MutableSharedFlow<Int>(extraBufferCapacity = 16)
+    val stopRequests: SharedFlow<Int> = _stopRequests.asSharedFlow()
+
+    fun requestStop(notificationId: Int) {
+        _stopRequests.tryEmit(notificationId)
     }
 }

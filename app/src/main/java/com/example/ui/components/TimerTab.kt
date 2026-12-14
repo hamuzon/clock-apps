@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -107,7 +110,8 @@ fun TimerTab(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        val isWideLandscape = maxWidth >= 560.dp && maxWidth > maxHeight
+        val isWideLandscape = maxWidth >= 500.dp && maxWidth > maxHeight
+        val isCompactHeight = maxHeight < 420.dp
         val minContentHeight = maxHeight
 
         if (state.timers.isEmpty() || state.showAddPad) {
@@ -177,7 +181,7 @@ fun TimerTab(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             TimerNumpadGrid(
-                                keySize = 62.dp,
+                                keySize = if (isCompactHeight) 52.dp else 62.dp,
                                 onAppendDigits = onAppendDigits,
                                 onBackspace = onBackspace,
                             )
@@ -739,11 +743,13 @@ private fun GoogleClockTimerCard(
                 ) {
                     item.expectedEndEpochMs?.let { endEpoch ->
                         if (!isFinished) {
-                            val endFormatted = WorldCityCatalog.formatTime(
-                                epochMillis = endEpoch,
-                                tz = TimeZone.getDefault(),
-                                showSeconds = false,
-                            )
+                            val endFormatted = remember(endEpoch) {
+                                WorldCityCatalog.formatTime(
+                                    epochMillis = endEpoch,
+                                    tz = TimeZone.getDefault(),
+                                    showSeconds = false,
+                                )
+                            }
                             Text(
                                 text = endFormatted,
                                 fontFamily = JetBrainsMonoFontFamily,
@@ -830,6 +836,8 @@ private fun TimerLabelDialog(
                 onValueChange = { text = it },
                 placeholder = { Text(s.timerLabelPlaceholder) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onSave(text) }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("timer_label_input"),

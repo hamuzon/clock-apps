@@ -53,10 +53,16 @@ class ExampleUnitTest {
 
     @Test
     fun worldCityTimeFormatRespects12And24Hour() {
-        val utc = TimeZone.getTimeZone("UTC")
+        val utc = WorldCityCatalog.getTimeZone("UTC")
         val sampleUtcMs = 1797082205000L // 2026-12-12 13:30:05 UTC
         assertEquals("13:30:05", WorldCityCatalog.formatTime(sampleUtcMs, utc, showSeconds = true, use24Hour = true))
         assertEquals("01:30:05 PM", WorldCityCatalog.formatTime(sampleUtcMs, utc, showSeconds = true, use24Hour = false))
+        assertEquals("01:30 PM", WorldCityCatalog.formatTime(sampleUtcMs, utc, showSeconds = false, use24Hour = false))
+
+        val midnightUtcMs = 1797033605000L // 2026-12-12 00:00:05 UTC
+        assertEquals("00:00:05", WorldCityCatalog.formatTime(midnightUtcMs, utc, showSeconds = true, use24Hour = true))
+        assertEquals("12:00:05 AM", WorldCityCatalog.formatTime(midnightUtcMs, utc, showSeconds = true, use24Hour = false))
+        assertTrue(WorldCityCatalog.formatShortDate(sampleUtcMs, utc, isEnglish = true).startsWith("26/12/12"))
     }
 
     @Test

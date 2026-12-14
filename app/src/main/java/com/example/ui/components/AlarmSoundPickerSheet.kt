@@ -9,16 +9,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -37,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.alarm.AlarmSoundOption
 import com.example.alarm.AlertSoundPlayer
 import com.example.ui.LocalAppStrings
 import com.example.ui.theme.OutlineSubtle
@@ -101,136 +106,235 @@ fun AlarmSoundPickerSheet(
             onDismiss()
         },
         sheetState = sheetState,
+        sheetMaxWidth = 860.dp,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-        ) {
-            Text(
-                text = s.alarmSoundSelectTitle,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
-
-            OutlinedButton(
-                onClick = {
-                    onStopPreview()
-                    val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, allowSilentOption)
-                        putExtra(
-                            RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
-                            currentSoundUri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) },
-                        )
-                    }
-                    systemPickerLauncher.launch(intent)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("alarm_system_sound_picker_button"),
-            ) {
-                GoogleSymbolIcon(
-                    symbol = GoogleSymbols.MusicNote,
-                    contentDescription = null,
-                    size = 18.dp,
-                )
-                Text(
-                    text = s.alarmSoundSystemPicker,
-                    modifier = Modifier.padding(start = 8.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        val launchSystemPicker = {
+            onStopPreview()
+            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, allowSilentOption)
+                putExtra(
+                    RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                    currentSoundUri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) },
                 )
             }
+            systemPickerLauncher.launch(intent)
+        }
 
-            Spacer(modifier = Modifier.height(10.dp))
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isLandscapeSheet = maxWidth >= 560.dp
+            val listMaxHeight = if (constraints.hasBoundedHeight) {
+                (maxHeight * if (isLandscapeSheet) 0.68f else 0.58f).coerceIn(140.dp, 360.dp)
+            } else {
+                if (isLandscapeSheet) 260.dp else 360.dp
+            }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-            ) {
-                if (allowSilentOption) {
-                    item(key = "silent_option") {
-                        val selected = !currentSoundEnabled
-                        Row(
+            if (isLandscapeSheet) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.42f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = s.alarmSoundSelectTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        OutlinedButton(
+                            onClick = launchSystemPicker,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    onStopPreview()
-                                    onSelectSound(false, "", s.alarmSilent)
-                                    onDismiss()
-                                }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .testTag("alarm_system_sound_picker_button"),
                         ) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = {
-                                    onStopPreview()
-                                    onSelectSound(false, "", s.alarmSilent)
-                                    onDismiss()
-                                },
-                            )
                             GoogleSymbolIcon(
-                                symbol = GoogleSymbols.VolumeOff,
+                                symbol = GoogleSymbols.MusicNote,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                size = 20.dp,
-                                modifier = Modifier.padding(horizontal = 8.dp),
+                                size = 18.dp,
                             )
                             Text(
-                                text = s.alarmSilent,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f),
+                                text = s.alarmSoundSystemPicker,
+                                modifier = Modifier.padding(start = 8.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.45f))
                     }
-                }
 
-                // If user picked a custom URI not in the standard alarm list, show it at top
-                if (currentSoundEnabled && currentSoundUri.isNotBlank() && soundOptions.none { it.uriString == currentSoundUri }) {
-                    item(key = "custom_current_uri") {
-                        val isPreviewing = previewingSoundUri == currentSoundUri
-                        SoundOptionRow(
-                            title = currentSoundName.ifBlank { s.alarmDefaultSound },
-                            selected = true,
-                            isPreviewing = isPreviewing,
-                            onSelect = { onDismiss() },
-                            onTogglePreview = { onTogglePreviewUri(currentSoundUri) },
-                            stopDesc = s.alarmStopDesc,
-                            previewDesc = s.alarmPreviewDesc,
-                        )
-                        HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.45f))
-                    }
-                }
-
-                items(soundOptions, key = { it.uriString.ifBlank { "default_alarm" } }) { option ->
-                    val selected = currentSoundEnabled && currentSoundUri == option.uriString
-                    val isPreviewing = previewingSoundUri == option.uriString
-                    SoundOptionRow(
-                        title = option.title,
-                        selected = selected,
-                        isPreviewing = isPreviewing,
-                        onSelect = {
-                            onSelectSound(
-                                true,
-                                option.uriString,
-                                if (option.isDefault) "" else option.title,
-                            )
-                            onTogglePreviewUri(option.uriString)
-                        },
-                        onTogglePreview = { onTogglePreviewUri(option.uriString) },
-                        stopDesc = s.alarmStopDesc,
-                        previewDesc = s.alarmPreviewDesc,
+                    AlarmSoundOptionsList(
+                        soundOptions = soundOptions,
+                        currentSoundEnabled = currentSoundEnabled,
+                        currentSoundUri = currentSoundUri,
+                        currentSoundName = currentSoundName,
+                        allowSilentOption = allowSilentOption,
+                        previewingSoundUri = previewingSoundUri,
+                        onTogglePreviewUri = onTogglePreviewUri,
+                        onStopPreview = onStopPreview,
+                        onSelectSound = onSelectSound,
+                        onDismiss = onDismiss,
+                        modifier = Modifier
+                            .weight(0.58f)
+                            .heightIn(min = 140.dp, max = listMaxHeight),
                     )
-                    HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.35f))
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp),
+                ) {
+                    Text(
+                        text = s.alarmSoundSelectTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+
+                    OutlinedButton(
+                        onClick = launchSystemPicker,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("alarm_system_sound_picker_button"),
+                    ) {
+                        GoogleSymbolIcon(
+                            symbol = GoogleSymbols.MusicNote,
+                            contentDescription = null,
+                            size = 18.dp,
+                        )
+                        Text(
+                            text = s.alarmSoundSystemPicker,
+                            modifier = Modifier.padding(start = 8.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    AlarmSoundOptionsList(
+                        soundOptions = soundOptions,
+                        currentSoundEnabled = currentSoundEnabled,
+                        currentSoundUri = currentSoundUri,
+                        currentSoundName = currentSoundName,
+                        allowSilentOption = allowSilentOption,
+                        previewingSoundUri = previewingSoundUri,
+                        onTogglePreviewUri = onTogglePreviewUri,
+                        onStopPreview = onStopPreview,
+                        onSelectSound = onSelectSound,
+                        onDismiss = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = listMaxHeight),
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AlarmSoundOptionsList(
+    soundOptions: List<AlarmSoundOption>,
+    currentSoundEnabled: Boolean,
+    currentSoundUri: String,
+    currentSoundName: String,
+    allowSilentOption: Boolean,
+    previewingSoundUri: String?,
+    onTogglePreviewUri: (String) -> Unit,
+    onStopPreview: () -> Unit,
+    onSelectSound: (soundEnabled: Boolean, uri: String, title: String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalAppStrings.current
+    LazyColumn(modifier = modifier) {
+        if (allowSilentOption) {
+            item(key = "silent_option") {
+                val selected = !currentSoundEnabled
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onStopPreview()
+                            onSelectSound(false, "", s.alarmSilent)
+                            onDismiss()
+                        }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = selected,
+                        onClick = {
+                            onStopPreview()
+                            onSelectSound(false, "", s.alarmSilent)
+                            onDismiss()
+                        },
+                    )
+                    GoogleSymbolIcon(
+                        symbol = GoogleSymbols.VolumeOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 20.dp,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    Text(
+                        text = s.alarmSilent,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.45f))
+            }
+        }
+
+        // If user picked a custom URI not in the standard alarm list, show it at top
+        if (currentSoundEnabled && currentSoundUri.isNotBlank() && soundOptions.none { it.uriString == currentSoundUri }) {
+            item(key = "custom_current_uri") {
+                val isPreviewing = previewingSoundUri == currentSoundUri
+                SoundOptionRow(
+                    title = currentSoundName.ifBlank { s.alarmDefaultSound },
+                    selected = true,
+                    isPreviewing = isPreviewing,
+                    onSelect = { onDismiss() },
+                    onTogglePreview = { onTogglePreviewUri(currentSoundUri) },
+                    stopDesc = s.alarmStopDesc,
+                    previewDesc = s.alarmPreviewDesc,
+                )
+                HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.45f))
+            }
+        }
+
+        items(soundOptions, key = { it.uriString.ifBlank { "default_alarm" } }) { option ->
+            val selected = currentSoundEnabled && currentSoundUri == option.uriString
+            val isPreviewing = previewingSoundUri == option.uriString
+            SoundOptionRow(
+                title = option.title,
+                selected = selected,
+                isPreviewing = isPreviewing,
+                onSelect = {
+                    onSelectSound(
+                        true,
+                        option.uriString,
+                        if (option.isDefault) "" else option.title,
+                    )
+                    onTogglePreviewUri(option.uriString)
+                },
+                onTogglePreview = { onTogglePreviewUri(option.uriString) },
+                stopDesc = s.alarmStopDesc,
+                previewDesc = s.alarmPreviewDesc,
+            )
+            HorizontalDivider(color = OutlineSubtle.copy(alpha = 0.35f))
         }
     }
 }
