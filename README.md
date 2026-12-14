@@ -8,8 +8,8 @@ Android clock application inspired by [`hamuzon/clock-app`](https://github.com/h
 - **Automatic Desk Clock Mode (置き時計モード)**: Rotating the device to landscape on the Clock tab hides system bars and navigation chrome automatically, keeps the screen awake, and applies a subtle 1-minute OLED burn-in shift.
 - **World Clock (世界時計)**: Track global timezones with live day/night status, selectable date/offset display modes (Date, Date + Diff, Time Only), and UTC offsets.
 - **Timer (タイマー)**: Countdown ring with presets, custom hour/minute/second steppers, `+1 min`, and sound/vibration/notification alerts.
-- **Stopwatch (計測)**: High-precision centisecond elapsed time (`MM:SS.cc`), lap splits, and automatic fastest/slowest lap highlights.
-- **Alarm (アラーム)**: Persistent local alarms with weekday repeat schedules, labels, sound/vibration toggles, and ringtone preview.
+- **Stopwatch (計測)**: High-precision centisecond elapsed time (`MM:SS.cc`) and horizontal lap split cards.
+- **Alarm (アラーム)**: Persistent local alarms with weekday repeat schedules, dial/keyboard time picker switcher in portrait & landscape, labels, sound/vibration toggles, and ringtone preview.
 
 ## F-Droid Preparation
 
@@ -24,25 +24,25 @@ License: MIT
 AuthorName: hamusata
 AuthorWebSite: https://hamusata.f5.si/
 WebSite: https://clock.hamusata.f5.si/
-SourceCode: https://github.com/hamuzon/clock-app
-IssueTracker: https://github.com/hamuzon/clock-app/issues
+SourceCode: https://github.com/hamuzon/clock-apps
+IssueTracker: https://github.com/hamuzon/clock-apps/issues
 
-AutoName: Clock
+AutoName: hamu-clock
 
 RepoType: git
-Repo: https://github.com/hamuzon/clock-app.git
+Repo: https://github.com/hamuzon/clock-apps.git
 
 Builds:
-  - versionName: '1.0'
-    versionCode: 1
-    commit: v1.0
+  - versionName: '1.1.0'
+    versionCode: 13
+    commit: v1.1.0
     subdir: app
     gradle:
       - yes
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: '1.0'
-CurrentVersionCode: 1
+CurrentVersion: '1.1.0'
+CurrentVersionCode: 13
 ```
 

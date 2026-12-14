@@ -1,0 +1,5 @@
+• v1.1.0 release
+• Added landscape side navigation rail and two-column layouts across tabs and sheets
+• Added clock dial / keyboard input toggle for alarm time picker in portrait and landscape
+• Simplified stopwatch lap cards to monochrome styling
+• Improved timer notification stop handling, permission auto-refresh, and clock rendering performance
