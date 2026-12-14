@@ -10,6 +10,7 @@ plugins {
 }
 
 val releaseKeystorePath = System.getenv("KEYSTORE_PATH")
+val debugKeystoreFile = rootProject.file("debug.keystore")
 
 android {
   namespace = "com.example"
@@ -39,6 +40,14 @@ android {
         keyPassword = System.getenv("KEY_PASSWORD")
       }
     }
+    create("debugConfig") {
+      if (debugKeystoreFile.exists()) {
+        storeFile = debugKeystoreFile
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+      }
+    }
   }
 
   buildTypes {
@@ -57,7 +66,9 @@ android {
     }
 
     debug {
-      // Android標準のdebug署名を使用
+      if (debugKeystoreFile.exists()) {
+        signingConfig = signingConfigs.getByName("debugConfig")
+      }
     }
   }
 
