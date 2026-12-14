@@ -14,35 +14,3 @@ Android clock application inspired by [`hamuzon/clock-app`](https://github.com/h
 ## F-Droid Preparation
 
 This repository includes F-Droid-ready Fastlane metadata under `fastlane/metadata/android/` (`ja-JP` and `en-US`), an OSI-approved `LICENSE` (MIT), and `dependenciesInfo.includeInApk = false` in `app/build.gradle.kts`.
-
-### Example `fdroiddata` Metadata (`metadata/si.f5.hamusata.clock.yml`)
-
-```yaml
-Categories:
-  - Time
-License: MIT
-AuthorName: hamusata
-AuthorWebSite: https://hamusata.f5.si/
-WebSite: https://clock.hamusata.f5.si/
-SourceCode: https://github.com/hamuzon/clock-apps
-IssueTracker: https://github.com/hamuzon/clock-apps/issues
-
-AutoName: hamu-clock
-
-RepoType: git
-Repo: https://github.com/hamuzon/clock-apps.git
-
-Builds:
-  - versionName: '1.1.0'
-    versionCode: 14
-    commit: v1.1.0
-    subdir: app
-    gradle:
-      - yes
-
-AutoUpdateMode: Version
-UpdateCheckMode: Tags
-CurrentVersion: '1.1.0'
-CurrentVersionCode: 14
-```
-

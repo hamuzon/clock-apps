@@ -177,7 +177,7 @@ object TimeSyncClient {
                     setRequestProperty("Cache-Control", "no-store")
                     setRequestProperty(
                         "User-Agent",
-                        "HamuClock/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID}; Android ${Build.VERSION.RELEASE}; ${Build.MODEL})",
+                        "HamuClock/${BuildConfig.APP_VERSION_NAME} (${BuildConfig.APPLICATION_ID}; Android ${Build.VERSION.RELEASE}; ${Build.MODEL})",
                     )
                 }
 

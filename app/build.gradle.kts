@@ -11,6 +11,7 @@ plugins {
 
 val releaseKeystorePath = System.getenv("KEYSTORE_PATH")
 val debugKeystoreFile = rootProject.file("debug.keystore")
+val pinnedAppVersionName = "1.1.0"
 
 android {
   namespace = "com.example"
@@ -25,8 +26,9 @@ android {
     applicationId = "si.f5.hamusata.clock"
     minSdk = 24
     targetSdk = 36
-    versionCode = 14
+    versionCode = 16
     versionName = "1.1.0"
+    buildConfigField("String", "APP_VERSION_NAME", "\"$pinnedAppVersionName\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -91,6 +93,14 @@ android {
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+androidComponents {
+  onVariants { variant ->
+    variant.outputs.forEach { output ->
+      output.versionName.set(pinnedAppVersionName)
+    }
   }
 }
 

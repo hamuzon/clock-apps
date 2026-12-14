@@ -1107,7 +1107,7 @@ private fun SettingsInfoSection(
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            text = s.settingsVersionLabel(BuildConfig.VERSION_NAME),
+                            text = s.settingsVersionLabel(BuildConfig.APP_VERSION_NAME),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
